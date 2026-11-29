@@ -19,24 +19,38 @@
 package com.willwinder.universalgcodesender.fx.component.designer;
 
 import com.willwinder.ugs.designer.actions.UndoableAction;
+import com.willwinder.ugs.designer.entities.EntitySetting;
 import com.willwinder.ugs.designer.entities.cuttable.Cuttable;
 import com.willwinder.ugs.designer.entities.cuttable.CutType;
 import com.willwinder.ugs.designer.logic.ControllerFactory;
+import com.willwinder.universalgcodesender.fx.control.CurveEditor;
 import com.willwinder.universalgcodesender.fx.control.SwitchButton;
 import com.willwinder.universalgcodesender.fx.control.UnitTextField;
+import com.willwinder.universalgcodesender.i18n.Localization;
 import com.willwinder.universalgcodesender.model.Unit;
 import com.willwinder.universalgcodesender.model.UnitValue;
+import javafx.beans.property.IntegerProperty;
+import javafx.beans.property.SimpleIntegerProperty;
 import javafx.collections.FXCollections;
+import javafx.geometry.Pos;
+import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
+import javafx.scene.control.Slider;
 import javafx.scene.control.TextField;
 import javafx.scene.image.ImageView;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiConsumer;
@@ -164,6 +178,106 @@ class EntitySettingsControlFactory {
         sw.selectedProperty().addListener((_, _, newVal) ->
                 applyToAll(entities, e -> setter.accept(e, newVal)));
         return sw;
+    }
+
+    /**
+     * A slider for an integer entity setting. The value is applied live while dragging, and a
+     * single undoable action is recorded when the drag ends.
+     */
+    Region intSettingSlider(EntitySetting setting, int min, int max, List<Cuttable> entities) {
+        int initial = entities.getFirst().getEntitySetting(setting).map(Integer.class::cast).orElse(min);
+        Slider slider = new Slider(min, max, initial);
+        Label valueLabel = new Label(Integer.toString(initial));
+        valueLabel.setMinWidth(Region.USE_PREF_SIZE);
+        HBox.setHgrow(slider, Priority.ALWAYS);
+
+        Map<Cuttable, Object> originalValues = new HashMap<>();
+        IntegerProperty appliedValue = new SimpleIntegerProperty(initial);
+        slider.valueProperty().addListener((_, _, newValue) -> {
+            int value = (int) Math.round(newValue.doubleValue());
+            if (value == appliedValue.get()) {
+                return;
+            }
+            appliedValue.set(value);
+            valueLabel.setText(Integer.toString(value));
+            if (originalValues.isEmpty()) {
+                captureSettingValues(setting, entities, originalValues);
+            }
+            applyToAll(entities, e -> e.setEntitySetting(setting, value));
+            if (!slider.isValueChanging()) {
+                recordSettingChange(setting, entities, originalValues, value);
+            }
+        });
+        slider.valueChangingProperty().addListener((_, _, changing) -> {
+            if (!changing) {
+                recordSettingChange(setting, entities, originalValues, appliedValue.get());
+            }
+        });
+
+        HBox box = new HBox(8, slider, valueLabel);
+        box.setAlignment(Pos.CENTER_LEFT);
+        return box;
+    }
+
+    /**
+     * A curve editor for a curve entity setting, with a button for resetting it to a linear curve.
+     * Every change of the curve is recorded as an undoable action.
+     */
+    Region curveSetting(EntitySetting setting, List<Cuttable> entities) {
+        CurveEditor editor = new CurveEditor(
+                Localization.getString("platform.plugin.designer.curve.x-axis"),
+                Localization.getString("platform.plugin.designer.curve.y-axis"));
+        editor.setTooltipText(Localization.getString("platform.plugin.designer.curve.hint"));
+        entities.getFirst().getEntitySetting(setting)
+                .map(int[][].class::cast)
+                .ifPresent(editor::setControlPoints);
+        editor.setOnCurveChanged(points -> {
+            Map<Cuttable, Object> originalValues = new HashMap<>();
+            captureSettingValues(setting, entities, originalValues);
+            applyToAll(entities, e -> e.setEntitySetting(setting, points));
+            recordSettingChange(setting, entities, originalValues, points);
+        });
+
+        Button resetButton = new Button(Localization.getString("platform.plugin.designer.curve.reset"));
+        resetButton.setOnAction(_ -> editor.resetToLinear());
+
+        VBox box = new VBox(4, editor, resetButton);
+        box.setFillWidth(true);
+        return box;
+    }
+
+    private static void captureSettingValues(EntitySetting setting, List<Cuttable> entities, Map<Cuttable, Object> originalValues) {
+        originalValues.clear();
+        entities.forEach(e -> e.getEntitySetting(setting).ifPresent(value -> originalValues.put(e, value)));
+    }
+
+    private static void recordSettingChange(EntitySetting setting, List<Cuttable> entities, Map<Cuttable, Object> originalValues, Object finalValue) {
+        if (originalValues.isEmpty()) {
+            return;
+        }
+
+        Map<Cuttable, Object> before = new HashMap<>(originalValues);
+        originalValues.clear();
+        if (before.values().stream().allMatch(original -> Objects.deepEquals(original, finalValue))) {
+            return;
+        }
+
+        ControllerFactory.getController().getUndoManager().addAction(new UndoableAction() {
+            @Override
+            public void redo() {
+                entities.forEach(e -> e.setEntitySetting(setting, finalValue));
+            }
+
+            @Override
+            public void undo() {
+                before.forEach((e, value) -> e.setEntitySetting(setting, value));
+            }
+
+            @Override
+            public String toString() {
+                return "Change " + setting.getLabel();
+            }
+        });
     }
 
     private <T> UnitTextField numericField(List<T> entities, ToDoubleFunction<T> getter, Unit units) {
