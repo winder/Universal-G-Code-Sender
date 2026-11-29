@@ -73,6 +73,7 @@ import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleDoubleProperty;
 import javafx.geometry.Pos;
 import javafx.collections.FXCollections;
+import javafx.scene.Node;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.Label;
@@ -138,6 +139,11 @@ public class EntitySettingsPanel extends VBox {
             EntitySetting.ROTATION,
             EntitySetting.CORNER_RADIUS);
 
+    private static final List<EntitySetting> RASTER_KEYS = List.of(
+            EntitySetting.RASTER_POWER_CURVE,
+            EntitySetting.RASTER_LEVELS,
+            EntitySetting.RASTER_INVERT);
+
     private static final List<EntitySetting> CUT_KEYS = List.of(
             EntitySetting.CUT_TYPE,
             EntitySetting.START_DEPTH,
@@ -165,6 +171,12 @@ public class EntitySettingsPanel extends VBox {
     private static final int ARRANGE_ICON_SIZE = 16;
     private static final double ARRANGE_BUTTON_GAP = 4;
     private static final String MIXED_VALUE_PROMPT = "—";
+
+    /**
+     * Whether each section is expanded, by title. Kept for the session so a section stays
+     * collapsed when the panel is rebuilt for another selection.
+     */
+    private static final Map<String, Boolean> SECTION_EXPANDED = new HashMap<>();
 
     private final SelectionManager selectionManager;
     private final BooleanProperty aspectRatioLocked = new SimpleBooleanProperty(false);
@@ -230,7 +242,7 @@ public class EntitySettingsPanel extends VBox {
             return;
         }
 
-        getChildren().add(new CollapsibleTitledPane("Arrange", buildArrangeRows(labelWidth)));
+        getChildren().add(section("Arrange", buildArrangeRows(labelWidth)));
         if (cuttables.isEmpty()) {
             return;
         }
@@ -239,12 +251,17 @@ public class EntitySettingsPanel extends VBox {
 
         VBox transformRows = buildRows(TRANSFORM_KEYS, common, cuttables, labelWidth);
         if (!transformRows.getChildren().isEmpty()) {
-            getChildren().add(new CollapsibleTitledPane("Transform", transformRows));
+            getChildren().add(section("Transform", transformRows));
         }
 
         VBox textRows = buildTextRows(common, cuttables, labelWidth);
         if (!textRows.getChildren().isEmpty()) {
-            getChildren().add(new CollapsibleTitledPane("Text", textRows));
+            getChildren().add(section("Text", textRows));
+        }
+
+        VBox rasterRows = buildRows(RASTER_KEYS, common, cuttables, labelWidth);
+        if (!rasterRows.getChildren().isEmpty()) {
+            getChildren().add(section("Raster", rasterRows));
         }
 
         // Which cut settings apply is decided by the cut type alone, as in the classic designer.
@@ -263,8 +280,15 @@ public class EntitySettingsPanel extends VBox {
         }
         VBox cutRows = buildRows(CUT_KEYS, cutSettings, cuttables, labelWidth);
         if (!cutRows.getChildren().isEmpty()) {
-            getChildren().add(new CollapsibleTitledPane("Cut", cutRows));
+            getChildren().add(section("Cut", cutRows));
         }
+    }
+
+    private static CollapsibleTitledPane section(String title, Node content) {
+        CollapsibleTitledPane pane = new CollapsibleTitledPane(title, content);
+        pane.expandedProperty().set(SECTION_EXPANDED.getOrDefault(title, true));
+        pane.expandedProperty().addListener((_, _, expanded) -> SECTION_EXPANDED.put(title, expanded));
+        return pane;
     }
 
     /**
@@ -355,7 +379,12 @@ public class EntitySettingsPanel extends VBox {
 
             Region control = buildControl(key, cuttables);
             if (control != null) {
-                rows.getChildren().add(new EntitySettingsRow(labelWidth, key.getLabel(), control));
+                boolean isCurve = key == EntitySetting.RASTER_POWER_CURVE;
+                EntitySettingsRow row = new EntitySettingsRow(labelWidth, key.getLabel(), control, isCurve);
+                if (isCurve) {
+                    row.setAlignment(Pos.TOP_LEFT);
+                }
+                rows.getChildren().add(row);
             }
         }
         return rows;
@@ -664,6 +693,12 @@ public class EntitySettingsPanel extends VBox {
                     controls.doubleField(Cuttable::getLineSpacing, Cuttable::setLineSpacing, entities, Unit.MM);
             case TABS -> rebuildingSwitch(Cuttable::hasTabs, Cuttable::setTabs, entities);
             case TAB_COUNT -> controls.intField(Cuttable::getTabCount, Cuttable::setTabCount, entities, Unit.TIMES);
+            case RASTER_POWER_CURVE -> controls.curveSetting(EntitySetting.RASTER_POWER_CURVE, entities);
+            case RASTER_LEVELS -> controls.intSettingSlider(EntitySetting.RASTER_LEVELS, 2, 255, entities);
+            case RASTER_INVERT -> leftAligned(controls.switchControl(
+                    e -> e.getEntitySetting(EntitySetting.RASTER_INVERT).map(Boolean.class::cast).orElse(false),
+                    (entity, value) -> entity.setEntitySetting(EntitySetting.RASTER_INVERT, value),
+                    entities));
             default -> null;
         };
     }
