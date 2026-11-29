@@ -14,16 +14,23 @@ if "%APP_VERSION%"=="" (
 )
 
 :: ----------- DOWNLOAD JVM ------------------------------------------------
-set JVM=zulu25.36.205-ca-fx-jdk25.0.4.1-win_x64
+set JVM=zulu25.38.201-ca-jdk25.0.5.1-win_x64
 set ZIP=%JVM%.zip
 set JAVA_HOME=.jdks\%JVM%
 
 if exist "%JAVA_HOME%\" (
     echo Using existing JDK from %JAVA_HOME%
 ) else (
-    rmdir /s /q "%JAVA_HOME%"
-    curl -L -o %ZIP% https://cdn.azul.com/zulu/bin/%ZIP%
-    powershell -Command "Expand-Archive -Force '%ZIP%' '.jdks'"
+    rmdir /s /q "%JAVA_HOME%" 2>nul
+    if not exist .jdks mkdir .jdks
+    curl -fL -o %ZIP% https://cdn.azul.com/zulu/bin/%ZIP% || exit /b 1
+    rem Expand-Archive is broken on some PowerShell versions, tar ships with Windows 10+
+    tar -xf %ZIP% -C .jdks || exit /b 1
+)
+
+if not exist "%JAVA_HOME%\bin\jpackage.exe" (
+    echo Could not find a JDK in %JAVA_HOME%
+    exit /b 1
 )
 
 set JAVA_VERSION=25
@@ -45,10 +52,10 @@ copy installer\ugs.svg target\installer\input\libs\
 
 :: ----------- REQUIRED MODULES -------------------------------------------
 echo Detecting required modules...
-"%JAVA_HOME%\bin\jdeps" -q --multi-release %JAVA_VERSION% --ignore-missing-deps --print-module-deps --class-path "target\installer\input\libs\*" target\classes\com\willwinder\universalgcodesender\fx\Main.class > temp.txt
+"%JAVA_HOME%\bin\jdeps" -q --multi-release %JAVA_VERSION% --ignore-missing-deps --print-module-deps --class-path "target\installer\input\libs\*" target\classes\com\willwinder\universalgcodesender\fx\Main.class > temp.txt || exit /b 1
 
- set /p detected_modules=<temp.txt
- del temp.txt
+set /p detected_modules=<temp.txt
+del temp.txt
 
 :: ----------- EXTRA MODULES ----------------------------------------------
 set extra_modules=,jdk.crypto.ec,jdk.localedata,jdk.dynalink,jdk.zipfs
@@ -63,7 +70,7 @@ echo Creating Java runtime image...
   --strip-debug ^
   --add-modules "%detected_modules%%extra_modules%" ^
   --include-locales=en,de ^
-  --output target\java-runtime
+  --output target\java-runtime || exit /b 1
 
 :: ----------- PACKAGING --------------------------------------------------
 echo Packaging application...
@@ -85,8 +92,8 @@ for %%s in ("msi" "exe") do call "%JAVA_HOME%\bin\jpackage" ^
   --vendor "Universal G-code Sender" ^
   --copyright "Joacim Breiler" ^
   --license-file ..\COPYING ^
-  --about-url https://universalgcodesender.com/
+  --about-url https://universalgcodesender.com/ || exit /b 1
 
-move "target\installer\Universal G-code Sender*.exe" "target\installer\ugs-%APP_VERSION%-x64.exe"
-move "target\installer\Universal G-code Sender*.msi" "target\installer\ugs-%APP_VERSION%-x64.msi"
+move "target\installer\Universal G-code Sender*.exe" "target\installer\ugs-%APP_VERSION%-x64.exe" || exit /b 1
+move "target\installer\Universal G-code Sender*.msi" "target\installer\ugs-%APP_VERSION%-x64.msi" || exit /b 1
 echo Done.
