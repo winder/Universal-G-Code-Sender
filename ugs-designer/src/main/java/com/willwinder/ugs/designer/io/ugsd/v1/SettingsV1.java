@@ -44,6 +44,7 @@ public class SettingsV1 implements Serializable {
     private Double vBitAngle;
     private Double depthPerPass;
     private Double laserDiameter;
+    private Boolean stopLaserOnRapids;
     private Integer maxSpindleSpeed;
     private Boolean detectMaxSpindleSpeed;
     private String spindleDirection;
@@ -75,6 +76,7 @@ public class SettingsV1 implements Serializable {
         result.vBitAngle = settings.getVBitAngle();
         result.depthPerPass = settings.getDepthPerPass();
         result.laserDiameter = settings.getLaserDiameter();
+        result.stopLaserOnRapids = settings.getStopLaserOnRapids();
         result.maxSpindleSpeed = settings.getMaxSpindleSpeed();
         result.detectMaxSpindleSpeed = settings.getDetectMaxSpindleSpeed();
         result.spindleDirection = settings.getSpindleDirection();
@@ -127,6 +129,9 @@ public class SettingsV1 implements Serializable {
         }
         if (laserDiameter != null) {
             settings.setLaserDiameter(laserDiameter);
+        }
+        if (stopLaserOnRapids != null) {
+            settings.setStopLaserOnRapids(stopLaserOnRapids);
         }
         if (maxSpindleSpeed != null) {
             settings.setMaxSpindleSpeed(maxSpindleSpeed);

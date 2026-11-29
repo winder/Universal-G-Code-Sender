@@ -99,6 +99,7 @@ public class UgsDesignWriterTest {
         assertEquals(0.05, writtenSettings.getFlatnessPrecision(), 0.01);
         assertFalse(writtenSettings.getArcFitting());
         assertTrue(writtenSettings.getUseToolChanges());
+        assertTrue(writtenSettings.getStopLaserOnRapids());
         assertEquals(4, writtenSettings.getToolNumber());
         assertEquals("tool-id", writtenSettings.getCurrentToolId());
     }
@@ -224,6 +225,7 @@ public class UgsDesignWriterTest {
         settings.setFlatnessPrecision(0.05);
         settings.setArcFitting(false);
         settings.setUseToolChanges(true);
+        settings.setStopLaserOnRapids(true);
         settings.setToolNumber(4);
         settings.setCurrentToolId("tool-id");
         return settings;

@@ -1,6 +1,6 @@
 package com.willwinder.ugs.nbp.designer.platform;
 /*
-    Copyright 2026 Will Winder
+    Copyright 2026 Joacim Breiler
 
     This file is part of Universal Gcode Sender (UGS).
 
@@ -34,6 +34,7 @@ public class SettingsAdapter {
     private static final String MAX_SPINDLE_SPEED = "maxSpindleSpeed";
     private static final String DETECT_MAX_SPINDLE_SPEED = "detectMaxSpindleSpeed";
     private static final String LASER_DIAMETER = "laserDiameter";
+    private static final String STOP_LASER_ON_RAPIDS = "stopLaserOnRapids";
     private static final String FEED_SPEED = "feedSpeed";
     private static final String PLUNGE_SPEED = "plungeSpeed";
     private static final String TOOL_DIAMETER = "toolDiameter";
@@ -64,6 +65,7 @@ public class SettingsAdapter {
         settings.setMaxSpindleSpeed(preferences.getInt(MAX_SPINDLE_SPEED, 255));
         settings.setDetectMaxSpindleSpeed(preferences.getBoolean(DETECT_MAX_SPINDLE_SPEED, true));
         settings.setLaserDiameter(preferences.getDouble(LASER_DIAMETER, 0.2d));
+        settings.setStopLaserOnRapids(preferences.getBoolean(STOP_LASER_ON_RAPIDS, false));
         settings.setDepthPerPass(preferences.getDouble(DEPTH_PER_PASS, 1d));
         settings.setFeedSpeed(preferences.getInt(FEED_SPEED, 1000));
         settings.setPlungeSpeed(preferences.getInt(PLUNGE_SPEED, 400));
@@ -93,6 +95,7 @@ public class SettingsAdapter {
         preferences.putInt(MAX_SPINDLE_SPEED, settings.getMaxSpindleSpeed());
         preferences.putBoolean(DETECT_MAX_SPINDLE_SPEED, settings.getDetectMaxSpindleSpeed());
         preferences.putDouble(LASER_DIAMETER, settings.getLaserDiameter());
+        preferences.putBoolean(STOP_LASER_ON_RAPIDS, settings.getStopLaserOnRapids());
         preferences.putDouble(DEPTH_PER_PASS, settings.getDepthPerPass());
         preferences.putInt(FEED_SPEED, settings.getFeedSpeed());
         preferences.putInt(PLUNGE_SPEED, settings.getPlungeSpeed());
