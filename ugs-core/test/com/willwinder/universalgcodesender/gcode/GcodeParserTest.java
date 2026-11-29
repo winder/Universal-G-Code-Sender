@@ -205,6 +205,11 @@ public class GcodeParserTest {
         assertEquals(5, state.toolNumber);
     }
 
+    /**
+     * When querying the controller state it may report G38.2 and we should be able to parse it
+     * and update the internal gcode state after that.
+     * @throws Exception
+     */
     @Test
     public void testGetCurrentStateWithG38_2() throws Exception {
         GcodeParser instance = new GcodeParser();
@@ -215,6 +220,23 @@ public class GcodeParserTest {
         assertTrue(state.isMetric);
         assertTrue(state.inAbsoluteMode);
         assertEquals(Code.G38_2, state.currentMotionMode);
+    }
+
+    /**
+     * When querying the controller state it may report G38.2 and we should be able to parse it
+     * and update the internal gcode state after that.
+     * @throws Exception
+     */
+    @Test
+    public void testGetCurrentStateWithG80() throws Exception {
+        GcodeParser instance = new GcodeParser();
+
+        instance.addCommand("G80 G54 G17 G21 G90 G94 M5 M9");
+        GcodeState state = instance.getCurrentState();
+        assertEquals(Plane.XY, state.plane);
+        assertTrue(state.isMetric);
+        assertTrue(state.inAbsoluteMode);
+        assertEquals(Code.G80, state.currentMotionMode);
     }
 
     /**
