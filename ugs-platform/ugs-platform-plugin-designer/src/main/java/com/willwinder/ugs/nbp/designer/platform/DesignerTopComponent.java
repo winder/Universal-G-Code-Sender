@@ -86,7 +86,7 @@ public class DesignerTopComponent extends TopComponent implements UndoManagerLis
         controller.getSelectionManager().addSelectionListener(this);
         controller.getDrawing().setComponentPopupMenu(PopupMenuFactory.createPopupMenu());
         setActivatedNodes(new DataNode[]{new DataNode(dataObject, Children.LEAF, dataObject.getLookup())});
-        dataObject.addPropertyChangeListener(evt -> updateFilename());
+        dataObject.addPropertyChangeListener(_ -> updateFilename());
         loadDesign(dataObject);
         updateFilename();
         PlatformUtils.registerActions(getActionMap(), this);
@@ -206,8 +206,12 @@ public class DesignerTopComponent extends TopComponent implements UndoManagerLis
         }
 
         try {
+            // Firmware reports zero when the setting is unknown or not yet received, which would
+            // otherwise wipe out a valid speed and generate programs that never start the spindle
             int maxSpindleSpeed = backend.getController().getFirmwareSettings().getMaxSpindleSpeed();
-            controller.getSettings().setMaxSpindleSpeed(maxSpindleSpeed);
+            if (maxSpindleSpeed > 0) {
+                controller.getSettings().setMaxSpindleSpeed(maxSpindleSpeed);
+            }
         } catch (FirmwareSettingsException e) {
             // Never mind...
         }

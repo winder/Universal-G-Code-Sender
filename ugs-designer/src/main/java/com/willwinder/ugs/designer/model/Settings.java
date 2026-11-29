@@ -1,5 +1,5 @@
 /*
-    Copyright 2021-2025 Will Winder
+    Copyright 2021-2026 Joacim Breiler
 
     This file is part of Universal Gcode Sender (UGS).
 
@@ -22,7 +22,6 @@ import com.google.common.collect.Sets;
 import com.willwinder.ugs.designer.logic.SettingsListener;
 import com.willwinder.ugs.designer.model.toollibrary.EndmillShape;
 import com.willwinder.ugs.designer.model.toollibrary.ToolDefinition;
-import com.willwinder.universalgcodesender.Utils;
 import com.willwinder.universalgcodesender.model.UnitUtils;
 
 import java.util.Set;
@@ -39,6 +38,7 @@ public class Settings {
     private double vBitAngle = 60;
     private double depthPerPass = 1;
     private double laserDiameter = 0.2;
+    private boolean stopLaserOnRapids = false;
     private int maxSpindleSpeed = 255;
     private boolean detectMaxSpindleSpeed = true;
     private String spindleDirection = "M3";
@@ -238,12 +238,6 @@ public class Settings {
         notifyListeners();
     }
 
-    /**
-     * Returns the stock thickness in millimeters
-     *
-     * @return the stock thickness
-     */
-
     private void notifyListeners() {
         listeners.forEach(SettingsListener::onSettingsChanged);
     }
@@ -327,7 +321,7 @@ public class Settings {
      * @param vBitAngle the included angle in degrees
      */
     public void setVBitAngle(double vBitAngle) {
-        this.vBitAngle = Math.min(Math.max(1, Math.abs(vBitAngle)), 179);
+        this.vBitAngle = Math.clamp(Math.abs(vBitAngle), 1, 179);
         notifyListeners();
     }
 
@@ -392,6 +386,7 @@ public class Settings {
         setPreferredUnits(settings.getPreferredUnits());
         setSafeHeight(settings.getSafeHeight());
         setLaserDiameter(settings.getLaserDiameter());
+        setStopLaserOnRapids(settings.getStopLaserOnRapids());
         setMaxSpindleSpeed(settings.getMaxSpindleSpeed());
         setDetectMaxSpindleSpeed(settings.getDetectMaxSpindleSpeed());
         setSpindleDirection(settings.getSpindleDirection());
@@ -420,6 +415,21 @@ public class Settings {
 
     public void setLaserDiameter(double laserDiameter) {
         this.laserDiameter = laserDiameter;
+        notifyListeners();
+    }
+
+    /**
+     * Returns whether a laser is switched off with {@code M5} before a rapid and started again with
+     * {@code M3}/{@code M4} before the next cut. When disabled the laser stays enabled and only its
+     * power is set to {@code S0} on the rapid, which avoids the planner synchronization that Grbl
+     * does on every spindle state change.
+     */
+    public boolean getStopLaserOnRapids() {
+        return stopLaserOnRapids;
+    }
+
+    public void setStopLaserOnRapids(boolean stopLaserOnRapids) {
+        this.stopLaserOnRapids = stopLaserOnRapids;
         notifyListeners();
     }
 

@@ -128,7 +128,8 @@ public class GrblGcodeWriter implements GcodeWriter {
         }
 
         boolean changesSpeedWhileCutting = isRunningSpindleSpeedChange(segment);
-        if (!changesSpeedWhileCutting) {
+        boolean turnsLaserOffOnRapid = isLaserPowerOffOnRapid(segment);
+        if (!changesSpeedWhileCutting && !turnsLaserOffOnRapid) {
             writeSpindleSpeed(segment.getSpindleSpeed());
         }
 
@@ -142,8 +143,11 @@ public class GrblGcodeWriter implements GcodeWriter {
 
             case MOVE -> {
                 String point = getPointFormattedGCode(segment);
+                String spindleWord = turnsLaserOffOnRapid ? getLaserOffSpindleWord(point) : "";
                 if (!point.isEmpty()) {
-                    writer.write("G0 " + point + "\n");
+                    writer.write("G0 " + point + spindleWord + "\n");
+                } else if (!spindleWord.isEmpty()) {
+                    writer.write(spindleWord + "\n");
                 }
                 hasFeedRateSet = false;
             }
@@ -194,6 +198,28 @@ public class GrblGcodeWriter implements GcodeWriter {
                 && spindleSpeed != null
                 && spindleSpeed != Segment.SPINDLE_OFF
                 && !spindleSpeed.equals(currentSpindle);
+    }
+
+    /**
+     * Turns the laser off on a rapid by only setting its power to zero, leaving the spindle enabled.
+     * Unlike M5 this does not force Grbl to synchronize the planner, and the next cut can set its
+     * power with an S word on the motion itself.
+     */
+    private boolean isLaserPowerOffOnRapid(Segment segment) {
+        Integer spindleSpeed = segment.getSpindleSpeed();
+        return !settings.getStopLaserOnRapids()
+                && segment.type == SegmentType.MOVE
+                && spindleSpeed != null
+                && spindleSpeed == Segment.SPINDLE_OFF;
+    }
+
+    private String getLaserOffSpindleWord(String motion) {
+        if (!hasStartedSpindle || Integer.valueOf(Segment.SPINDLE_OFF).equals(currentSpindle)) {
+            return "";
+        }
+
+        currentSpindle = Segment.SPINDLE_OFF;
+        return (motion.isEmpty() ? "" : " ") + "S" + currentSpindle;
     }
 
     private String getInlineSpindleSpeedWord(Segment segment, String motion) {

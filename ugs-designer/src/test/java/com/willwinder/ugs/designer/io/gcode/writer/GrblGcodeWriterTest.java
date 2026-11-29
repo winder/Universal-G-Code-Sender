@@ -569,8 +569,11 @@ public class GrblGcodeWriterTest {
 
     @Test
     public void writeSegment_shouldStopTheSpindleBeforeARapidWithSpindleSpeedOff() throws IOException {
+        Settings settings = new Settings();
+        settings.setStopLaserOnRapids(true);
+
         StringWriter result = new StringWriter();
-        GrblGcodeWriter writer = new GrblGcodeWriter(new Settings(), result);
+        GrblGcodeWriter writer = new GrblGcodeWriter(settings, result);
         writer.writeSegment(new Segment(SegmentType.LINE, position(1d, 0d), null, 1000, 500));
 
         writer.writeSegment(new Segment(SegmentType.MOVE, position(5d, 0d), null, Segment.SPINDLE_OFF, null));
@@ -585,8 +588,11 @@ public class GrblGcodeWriterTest {
 
     @Test
     public void writeSegment_shouldStartTheSpindleAgainAfterItWasStopped() throws IOException {
+        Settings settings = new Settings();
+        settings.setStopLaserOnRapids(true);
+
         StringWriter result = new StringWriter();
-        GrblGcodeWriter writer = new GrblGcodeWriter(new Settings(), result);
+        GrblGcodeWriter writer = new GrblGcodeWriter(settings, result);
         writer.writeSegment(new Segment(SegmentType.LINE, position(1d, 0d), null, 1000, 500));
         writer.writeSegment(new Segment(SegmentType.MOVE, position(5d, 0d), null, Segment.SPINDLE_OFF, null));
 
@@ -598,6 +604,72 @@ public class GrblGcodeWriterTest {
         assertEquals("M3 S1000", lines[4]);
         assertEquals("G1 F500 X6", lines[5]);
         assertEquals(6, lines.length);
+    }
+
+    @Test
+    public void writeSegment_shouldSetLaserPowerToZeroOnRapidWhenNotStoppingSpindleOnRapids() throws IOException {
+        Settings settings = new Settings();
+        settings.setStopLaserOnRapids(false);
+        StringWriter result = new StringWriter();
+        GrblGcodeWriter writer = new GrblGcodeWriter(settings, result);
+        writer.writeSegment(new Segment(SegmentType.LINE, position(1d, 0d), null, 1000, 500));
+
+        writer.writeSegment(new Segment(SegmentType.MOVE, position(5d, 0d), null, Segment.SPINDLE_OFF, null));
+
+        String[] lines = result.toString().split("\n");
+        assertEquals("M3 S1000", lines[0]);
+        assertEquals("G1 F500 X1Y0", lines[1]);
+        assertEquals("G0 X5 S0", lines[2]);
+        assertEquals(3, lines.length);
+    }
+
+    @Test
+    public void writeSegment_shouldRestoreLaserPowerOnTheCuttingLineWhenNotStoppingSpindleOnRapids() throws IOException {
+        Settings settings = new Settings();
+        settings.setStopLaserOnRapids(false);
+        StringWriter result = new StringWriter();
+        GrblGcodeWriter writer = new GrblGcodeWriter(settings, result);
+        writer.writeSegment(new Segment(SegmentType.LINE, position(1d, 0d), null, 1000, 500));
+        writer.writeSegment(new Segment(SegmentType.MOVE, position(5d, 0d), null, Segment.SPINDLE_OFF, null));
+
+        writer.writeSegment(new Segment(SegmentType.LINE, position(6d, 0d), null, 1000, 500));
+
+        String[] lines = result.toString().split("\n");
+        assertEquals("G0 X5 S0", lines[2]);
+        assertEquals("G1 F500 X6 S1000", lines[3]);
+        assertEquals(4, lines.length);
+    }
+
+    @Test
+    public void writeSegment_shouldNotRepeatZeroLaserPowerOnConsecutiveRapids() throws IOException {
+        Settings settings = new Settings();
+        settings.setStopLaserOnRapids(false);
+        StringWriter result = new StringWriter();
+        GrblGcodeWriter writer = new GrblGcodeWriter(settings, result);
+        writer.writeSegment(new Segment(SegmentType.LINE, position(1d, 0d), null, 1000, 500));
+        writer.writeSegment(new Segment(SegmentType.MOVE, position(5d, 0d), null, Segment.SPINDLE_OFF, null));
+
+        writer.writeSegment(new Segment(SegmentType.MOVE, position(8d, 0d), null, Segment.SPINDLE_OFF, null));
+
+        String[] lines = result.toString().split("\n");
+        assertEquals("G0 X5 S0", lines[2]);
+        assertEquals("G0 X8", lines[3]);
+        assertEquals(4, lines.length);
+    }
+
+    @Test
+    public void writeSegment_shouldWriteZeroLaserPowerAloneForRapidToCurrentPosition() throws IOException {
+        Settings settings = new Settings();
+        settings.setStopLaserOnRapids(false);
+        StringWriter result = new StringWriter();
+        GrblGcodeWriter writer = new GrblGcodeWriter(settings, result);
+        writer.writeSegment(new Segment(SegmentType.LINE, position(1d, 0d), null, 1000, 500));
+
+        writer.writeSegment(new Segment(SegmentType.MOVE, position(1d, 0d), null, Segment.SPINDLE_OFF, null));
+
+        String[] lines = result.toString().split("\n");
+        assertEquals("S0", lines[2]);
+        assertEquals(3, lines.length);
     }
 
     @Test
@@ -685,8 +757,11 @@ public class GrblGcodeWriterTest {
 
     @Test
     public void writeSegment_shouldStartStoppedSpindleWithM3EvenOnACuttingLine() throws IOException {
+        Settings settings = new Settings();
+        settings.setStopLaserOnRapids(true);
+
         StringWriter result = new StringWriter();
-        GrblGcodeWriter writer = new GrblGcodeWriter(new Settings(), result);
+        GrblGcodeWriter writer = new GrblGcodeWriter(settings, result);
         writer.writeSegment(new Segment(SegmentType.LINE, position(1d, 0d), null, 500, 1000));
         writer.writeSegment(new Segment(SegmentType.MOVE, position(5d, 0d), null, Segment.SPINDLE_OFF, null));
 

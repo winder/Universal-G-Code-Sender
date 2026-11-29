@@ -1,5 +1,5 @@
 /*
-    Copyright 2021-2024 Will Winder
+    Copyright 2021-2024 Joacim Breiler
     Copyright 2026 Damian Nikodem
 
     This file is part of Universal Gcode Sender (UGS).
@@ -79,6 +79,7 @@ public class ToolSettingsPanel extends JPanel {
     private JTextField tabLength;
     private JCheckBox detectMaxSpindleSpeed;
     private TextFieldWithUnit laserDiameter;
+    private JCheckBox stopLaserOnRapids;
     private TextFieldWithUnit maxSpindleSpeed;
     private JComboBox<String> spindleDirection;
     private JComboBox<CoolantMode> coolantMode;
@@ -104,8 +105,8 @@ public class ToolSettingsPanel extends JPanel {
         this.controller = controller;
         this.libraryService = LookupService.lookupOptional(ToolLibraryService.class).orElse(null);
         initComponents();
-        setMinimumSize(new Dimension(360, 590));
-        setPreferredSize(new Dimension(360, 590));
+        setMinimumSize(new Dimension(360, 620));
+        setPreferredSize(new Dimension(360, 620));
         restoreLibraryBinding();
         attachDeviationHighlighters();
     }
@@ -114,7 +115,7 @@ public class ToolSettingsPanel extends JPanel {
         setLayout(new MigLayout("fill, hidemode 3", "[pref!][grow,fill]"));
 
         pickFromLibraryButton = new JButton("Pick from Library…");
-        pickFromLibraryButton.addActionListener(e -> onPickFromLibrary());
+        pickFromLibraryButton.addActionListener(_ -> onPickFromLibrary());
         add(pickFromLibraryButton, "spanx, growx, split 2");
         selectedToolLabel = new JLabel(" ");
         add(selectedToolLabel, "wrap, growx");
@@ -208,6 +209,11 @@ public class ToolSettingsPanel extends JPanel {
         add(new JLabel("Laser diameter"));
         laserDiameter = new TextFieldWithUnit(Unit.MM, 3, controller.getSettings().getLaserDiameter());
         add(laserDiameter, TOOL_FIELD_CONSTRAINT);
+
+        add(new JLabel("Stop laser on rapids"));
+        stopLaserOnRapids = new JCheckBox("", controller.getSettings().getStopLaserOnRapids());
+        stopLaserOnRapids.setToolTipText("Turns the laser off with M5 before every rapid and on again with M3/M4 before the next cut. When disabled the laser stays on and its power is set to S0 during rapids instead.");
+        add(stopLaserOnRapids, TOOL_FIELD_CONSTRAINT);
 
         add(new JSeparator(SwingConstants.HORIZONTAL), "spanx, grow, wrap, hmin 2");
 
@@ -562,6 +568,7 @@ public class ToolSettingsPanel extends JPanel {
         settings.setVBitAngle(getVBitAngle());
         settings.setPlungeSpeed(getPlungeSpeed());
         settings.setLaserDiameter(getLaserDiameter());
+        settings.setStopLaserOnRapids(stopLaserOnRapids.isSelected());
         settings.setMaxSpindleSpeed((int) getMaxSpindleSpeed());
         settings.setDetectMaxSpindleSpeed(getDetectMaxSpindleSpeed());
         settings.setSpindleDirection(getSpindleDirection());

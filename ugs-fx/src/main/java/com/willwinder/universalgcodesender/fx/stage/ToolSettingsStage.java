@@ -89,6 +89,7 @@ public class ToolSettingsStage extends Stage {
     private final SwitchButton detectMaxSpindleSpeed;
     private final UnitTextField maxSpindleSpeed;
     private final UnitTextField laserDiameter;
+    private final SwitchButton stopLaserOnRapids;
     private final ComboBox<String> spindleDirection;
     private final ComboBox<CoolantMode> coolantMode;
     private final UnitTextField flatnessPrecision;
@@ -129,6 +130,8 @@ public class ToolSettingsStage extends Stage {
         detectMaxSpindleSpeed.selectedProperty().set(settings.getDetectMaxSpindleSpeed());
         maxSpindleSpeed = numericField(Unit.REVOLUTIONS_PER_MINUTE, settings.getMaxSpindleSpeed());
         laserDiameter = numericField(Unit.MM, settings.getLaserDiameter());
+        stopLaserOnRapids = new SwitchButton();
+        stopLaserOnRapids.selectedProperty().set(settings.getStopLaserOnRapids());
         spindleDirection = new ComboBox<>(FXCollections.observableArrayList("M3", "M4", "M5"));
         spindleDirection.setValue(settings.getSpindleDirection());
         spindleDirection.setMaxWidth(Double.MAX_VALUE);
@@ -210,7 +213,8 @@ public class ToolSettingsStage extends Stage {
                 penDownCommandRow,
                 penUpCommandRow)),
                 new BorderedTitledPane("Laser", new VBox(10,
-                        new SettingsRow("Laser diameter", laserDiameter))),
+                        new SettingsRow("Laser diameter", laserDiameter),
+                        new SettingsRow("Stop laser on rapids", "Turns the laser off with M5 before every rapid and on again with M3/M4 before the next cut. When disabled the laser stays on and its power is set to S0 during rapids instead.", stopLaserOnRapids))),
                 new BorderedTitledPane("Tool path", new VBox(10,
                         new SettingsRow("Curve precision", flatnessPrecision),
                         new SettingsRow("Generate arcs", arcFitting))));
@@ -264,6 +268,7 @@ public class ToolSettingsStage extends Stage {
         settings.setDetectMaxSpindleSpeed(detectMaxSpindleSpeed.selectedProperty().get());
         settings.setMaxSpindleSpeed((int) Math.round(maxSpindleSpeed.getValue()));
         settings.setLaserDiameter(laserDiameter.getValue());
+        settings.setStopLaserOnRapids(stopLaserOnRapids.selectedProperty().get());
         settings.setSpindleDirection(spindleDirection.getValue());
         settings.setCoolantMode(coolantMode.getValue());
         settings.setPenWidth(penWidth.getValue());
