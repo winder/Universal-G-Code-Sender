@@ -36,7 +36,6 @@ public enum Code {
     G28_3(NonModal, true, true),
     G30(NonModal, true, true),
     G53(NonModal, false, false),
-    G80(NonModal),
     G92(NonModal, true, false),
     G92_1(NonModal),
     G92_2(NonModal),
@@ -54,12 +53,18 @@ public enum Code {
     G2(Motion, false, true),
     G3(Motion, false, true),
     G33(Motion),
+
+    /**
+     * Probe linear movement, when probing the motion is required but are set
+     * here to optional because we use the parser to sync controller state.
+     */
     G38_2(Motion, false, true),
     G38_3(Motion, false, true),
     G38_4(Motion, false, true),
     G38_5(Motion, false, true),
     G73(Motion),
     G76(Motion),
+    G80(NonModal, false, true),
     G81(Motion),
     G82(Motion),
     G83(Motion),
