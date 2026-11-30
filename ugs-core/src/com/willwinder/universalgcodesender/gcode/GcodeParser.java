@@ -147,16 +147,14 @@ public class GcodeParser implements IGcodeParser {
         // Add command get meta doesn't update the state, so we need to do that
         // manually.
         Collection<GcodeMeta> metaObjects = GcodeParserUtils.processCommand(command, line, state, true);
-        if (metaObjects != null) {
-            for (GcodeMeta c : metaObjects) {
-                if(c.point != null) {
-                    results.add(c);
-                }
-                if (c.state != null) {
-                    this.state = c.state;
-                    // Process stats.
-                    statsProcessor.processCommand(command, state);
-                }
+        for (GcodeMeta c : metaObjects) {
+            if(c.point != null) {
+                results.add(c);
+            }
+            if (c.state != null) {
+                this.state = c.state;
+                // Process stats.
+                statsProcessor.processCommand(command, state);
             }
         }
 

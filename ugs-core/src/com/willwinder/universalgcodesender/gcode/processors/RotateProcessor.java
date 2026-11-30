@@ -126,7 +126,6 @@ public class RotateProcessor implements CommandProcessor {
     }
 
     private boolean isMovement(List<GcodeParser.GcodeMeta> commands) {
-        if (commands == null) return false;
         boolean hasLine = false;
         for (GcodeParser.GcodeMeta command : commands) {
             switch (command.code) {

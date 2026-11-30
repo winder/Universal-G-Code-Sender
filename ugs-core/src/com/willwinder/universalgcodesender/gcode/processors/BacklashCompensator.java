@@ -239,7 +239,7 @@ public class BacklashCompensator implements CommandProcessor {
 
     private GcodeMeta getMovement(List<GcodeMeta> gcodeMetas) {
         // Movements in machine coordinates are not tracked by the parser so they can't be compensated
-        if (gcodeMetas == null || gcodeMetas.stream().anyMatch(meta -> meta.code == Code.G53)) {
+        if (gcodeMetas.stream().anyMatch(meta -> meta.code == Code.G53)) {
             return null;
         }
 
@@ -250,10 +250,6 @@ public class BacklashCompensator implements CommandProcessor {
     }
 
     private GcodeState getStateAfterCommand(List<GcodeMeta> gcodeMetas, GcodeState state) {
-        if (gcodeMetas == null) {
-            return state;
-        }
-
         return gcodeMetas.stream()
                 .map(meta -> meta.state)
                 .filter(Objects::nonNull)

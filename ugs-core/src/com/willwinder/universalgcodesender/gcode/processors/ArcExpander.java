@@ -127,7 +127,6 @@ public class ArcExpander implements CommandProcessor {
     }
 
     private static Code hasArcCommand(List<GcodeMeta> commands) {
-        if (commands == null) return null;
         for (GcodeMeta meta : commands) {
             if (meta.point != null && meta.point.isArc()) {
                 return meta.code;

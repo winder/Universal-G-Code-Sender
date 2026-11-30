@@ -138,7 +138,6 @@ public class MeshLeveler implements CommandProcessor {
     }
 
     private boolean ensureJustLines(List<GcodeMeta> commands) throws GcodeParserException {
-        if (commands == null) return false;
         boolean hasLine = false;
         for (GcodeMeta command : commands) {
             switch (command.code) {
