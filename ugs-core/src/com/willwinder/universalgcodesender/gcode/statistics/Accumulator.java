@@ -88,7 +88,7 @@ class Accumulator {
 
     void add(String command) throws GcodeParserException {
         List<GcodeMeta> metaList = GcodeParserUtils.processCommand(command, ++lineNumber, state, true);
-        if (metaList == null) {
+        if (metaList.isEmpty()) {
             return;
         }
 

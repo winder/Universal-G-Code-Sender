@@ -29,7 +29,6 @@ public class SimplifyProcessor implements CommandProcessor {
     }
 
     private Code hasLine(List<GcodeParser.GcodeMeta> commands) {
-        if (commands == null) return null;
         for (GcodeParser.GcodeMeta command : commands) {
             switch (command.code) {
                 case G0:

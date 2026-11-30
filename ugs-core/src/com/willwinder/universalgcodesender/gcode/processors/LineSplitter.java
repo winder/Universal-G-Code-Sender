@@ -54,7 +54,6 @@ public class LineSplitter implements CommandProcessor {
     }
 
     private Code hasLine(List<GcodeMeta> commands) {
-        if (commands == null) return null;
         for (GcodeMeta command : commands) {
             switch(command.code){
                 case G0:

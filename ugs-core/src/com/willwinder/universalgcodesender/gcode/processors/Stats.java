@@ -179,9 +179,6 @@ public class Stats implements CommandProcessor, GcodeStats {
     }
 
     private static PointSegment findArc(List<GcodeMeta> commands) {
-        if (commands == null) {
-            return null;
-        }
         for (GcodeMeta meta : commands) {
             if (meta.point != null && meta.point.isArc()) {
                 return meta.point;

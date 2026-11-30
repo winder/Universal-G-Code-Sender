@@ -9,6 +9,7 @@ import static com.willwinder.universalgcodesender.gcode.util.Code.G3;
 import static com.willwinder.universalgcodesender.gcode.util.Code.G38_2;
 import com.willwinder.universalgcodesender.i18n.Localization;
 import com.willwinder.universalgcodesender.model.Position;
+import static com.willwinder.universalgcodesender.model.UnitUtils.Units.INCH;
 import static com.willwinder.universalgcodesender.model.UnitUtils.Units.MM;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -131,5 +132,63 @@ public class GcodeParserUtilsTest {
         List<GcodeParser.GcodeMeta> metaList = GcodeParserUtils.processCommand("S100", 0, new GcodeState(), true);
         GcodeParser.GcodeMeta meta = Iterables.getOnlyElement(metaList);
         assertThat(meta.state.spindleSpeed).isEqualTo(100.0);
+    }
+
+    @Test
+    public void processCommand_shouldApplyUnitsBeforeMotionWhenG20IsLast() throws Exception {
+        GcodeParser parser = new GcodeParser();
+
+        parser.addCommand("G1 X1 G20 F10");
+
+        assertThat(parser.getCurrentState().currentPoint).isEqualTo(new Position(1, Double.NaN, Double.NaN, INCH));
+    }
+
+    @Test
+    public void processCommand_shouldApplyUnitsBeforeMotionWhenG20IsFirst() throws Exception {
+        GcodeParser parser = new GcodeParser();
+
+        parser.addCommand("G20 G1 X1 F10");
+
+        assertThat(parser.getCurrentState().currentPoint).isEqualTo(new Position(1, Double.NaN, Double.NaN, INCH));
+    }
+
+    @Test
+    public void processCommand_shouldApplyDistanceModeBeforeMotionWhenG91IsLast() throws Exception {
+        GcodeParser parser = new GcodeParser();
+        parser.addCommand("G1 X10 F100");
+
+        parser.addCommand("G1 X5 G91 F100");
+
+        assertThat(parser.getCurrentState().currentPoint).isEqualTo(new Position(15, Double.NaN, Double.NaN, MM));
+    }
+
+    @Test
+    public void processCommand_shouldApplyDistanceModeBeforeMotionWhenG91IsFirst() throws Exception {
+        GcodeParser parser = new GcodeParser();
+        parser.addCommand("G1 X10 F100");
+
+        parser.addCommand("G91 G1 X5 F100");
+
+        assertThat(parser.getCurrentState().currentPoint).isEqualTo(new Position(15, Double.NaN, Double.NaN, MM));
+    }
+
+    @Test
+    public void processCommand_shouldApplyAbsoluteModeBeforeMotionWhenG90IsLast() throws Exception {
+        GcodeParser parser = new GcodeParser();
+        parser.addCommand("G91 G1 X10 F100");
+
+        parser.addCommand("G1 X5 G90 F100");
+
+        assertThat(parser.getCurrentState().currentPoint).isEqualTo(new Position(5, Double.NaN, Double.NaN, MM));
+    }
+
+    @Test
+    public void processCommand_shouldCreateMotionSegmentInNewUnitsWhenG20IsLast() throws Exception {
+        GcodeParser parser = new GcodeParser();
+
+        List<GcodeParser.GcodeMeta> metaList = parser.addCommand("G1 X1 G20 F10");
+
+        GcodeParser.GcodeMeta motion = metaList.stream().filter(meta -> meta.point != null).findFirst().orElseThrow();
+        assertThat(motion.point.point()).isEqualTo(new Position(1, Double.NaN, Double.NaN, INCH));
     }
 }

@@ -51,6 +51,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.logging.Level;
@@ -82,7 +83,7 @@ public class GcodeParserUtils {
                                                              boolean includeNonMotionStates)
             throws GcodeParserException {
         List<String> args = GcodePreprocessorUtils.splitCommand(command);
-        if (args.isEmpty()) return null;
+        if (args.isEmpty()) return Collections.emptyList();
 
         // Initialize with original state
         GcodeState state = inputState.copy();
@@ -152,9 +153,13 @@ public class GcodeParserUtils {
             gCodes.add(state.currentMotionMode);
         }
 
-        // Apply each code to the state.
+        // Modal codes such as units and distance mode must take effect before any motion on the same line
+        List<Code> codesInExecutionOrder = gCodes.stream()
+                .sorted(Comparator.comparing(Code::consumesMotion))
+                .toList();
+
         List<GcodeParser.GcodeMeta> results = new ArrayList<>();
-        for (Code i : gCodes) {
+        for (Code i : codesInExecutionOrder) {
             if (i == UNKNOWN) {
                 LOGGER.warning("An unknown gcode command was detected in: " + command);
             } else {

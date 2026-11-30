@@ -72,11 +72,9 @@ public class CommandProcessorList implements CommandProcessor, Iterable<CommandP
 
         // Add command get meta doesn't update the state, so we need to do that manually.
         Collection<GcodeParser.GcodeMeta> metaObjects = GcodeParserUtils.processCommand(command, state.commandNumber, state);
-        if (metaObjects != null) {
-            for (GcodeParser.GcodeMeta c : metaObjects) {
-                if (c.state != null) {
-                    ret = c.state;
-                }
+        for (GcodeParser.GcodeMeta c : metaObjects) {
+            if (c.state != null) {
+                ret = c.state;
             }
         }
 
