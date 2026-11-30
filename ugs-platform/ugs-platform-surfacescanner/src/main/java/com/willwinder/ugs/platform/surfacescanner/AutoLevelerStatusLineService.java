@@ -127,7 +127,7 @@ public class AutoLevelerStatusLineService implements StatusLineElementProvider {
         }
 
         private void openAutoLeveler() {
-            TopComponent tc = WindowManager.getDefault().findTopComponent("AutoLevelerTopComponent");
+            TopComponent tc = WindowManager.getDefault().findTopComponent(AutoLevelerTopComponent.preferredId);
             if (tc != null) {
                 tc.open();
                 tc.requestActive();

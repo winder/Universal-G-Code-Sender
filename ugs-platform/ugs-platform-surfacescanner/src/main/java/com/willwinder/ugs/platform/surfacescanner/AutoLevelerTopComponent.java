@@ -36,26 +36,33 @@ import com.willwinder.universalgcodesender.model.events.ProbeEvent;
 import com.willwinder.universalgcodesender.model.events.SettingChangedEvent;
 import com.willwinder.universalgcodesender.services.LookupService;
 import com.willwinder.universalgcodesender.utils.GUIHelpers;
+import org.apache.commons.lang3.StringUtils;
 import org.openide.awt.ActionID;
 import org.openide.awt.ActionReference;
 import org.openide.modules.OnStart;
 import org.openide.util.Lookup;
 import org.openide.windows.TopComponent;
+import org.openide.windows.WindowManager;
 
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 
 import static com.willwinder.ugs.nbp.lib.services.LocalizingService.lang;
 
-@TopComponent.Description(preferredID = "AutoLevelerTopComponent")
+@TopComponent.Description(preferredID = AutoLevelerTopComponent.preferredId)
 @TopComponent.Registration(mode = Mode.RIGHT_TOP, openAtStartup = false)
 @ActionID(category = AutoLevelerTopComponent.AutoLevelerCategory, id = AutoLevelerTopComponent.AutoLevelerActionId)
 @ActionReference(path = LocalizingService.MENU_WINDOW_PLUGIN)
 @TopComponent.OpenActionRegistration(
         displayName = "<Not localized:AutoLevelerTopComponent>",
-        preferredID = "AutoLevelerTopComponent"
+        preferredID = AutoLevelerTopComponent.preferredId
 )
 public final class AutoLevelerTopComponent extends TopComponent implements UGSEventListener {
+    /**
+     * Renamed from AutoLevelerTopComponent so existing users lose the old
+     * bottom-dock Windows2Local placement and pick up {@link Mode#RIGHT_TOP}.
+     */
+    public static final String preferredId = "AutoLevelerVerticalComponent";
     public static final String AutoLevelerTitle = Localization.getString("platform.window.autoleveler", lang);
     public static final String AutoLevelerActionId = "com.willwinder.ugs.platform.surfacescanner.AutoLevelerTopComponent";
     public static final String AutoLevelerCategory = LocalizingService.CATEGORY_WINDOW;
@@ -117,6 +124,14 @@ public final class AutoLevelerTopComponent extends TopComponent implements UGSEv
 
     @Override
     public void componentOpened() {
+        // Cleanup after renamed preferredId: close ghost instances which might get restored
+        // from the old Windows2Local entry (bottom output dock).
+        String id = WindowManager.getDefault().findTopComponentID(this);
+        if (id != null && !StringUtils.equals(id, preferredId)) {
+            close();
+            return;
+        }
+
         backend = LookupService.lookup(BackendAPI.class);
         backend.addUGSEventListener(this);
 
