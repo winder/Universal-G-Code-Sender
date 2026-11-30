@@ -203,7 +203,7 @@ public class MeshLevelerTest {
         state.currentPoint = new Position(0, 0, 0, MM);
         state.inAbsoluteMode = true;
 
-        sendCommandExpectResult(ml, state, "G1X1G20", "G1X1G20Z0", "G1X1G20");
+        sendCommandExpectResult(ml, state, "G1X1G20", "G1X1G20", "G1X1G20Z0");
     }
 
     @Test
