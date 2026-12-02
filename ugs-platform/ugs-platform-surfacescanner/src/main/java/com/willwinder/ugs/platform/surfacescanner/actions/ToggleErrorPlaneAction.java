@@ -1,5 +1,5 @@
 /*
-    Copyright 2023-2024 Will Winder
+    Copyright 2023-2026 Will Winder
 
     This file is part of Universal Gcode Sender (UGS).
 
@@ -18,48 +18,50 @@
  */
 package com.willwinder.ugs.platform.surfacescanner.actions;
 
-import com.willwinder.ugs.nbm.visualizer.shared.Renderable;
 import com.willwinder.ugs.nbm.visualizer.shared.RenderableUtils;
+import com.willwinder.ugs.platform.surfacescanner.renderable.AutoLevelPreview;
 import com.willwinder.universalgcodesender.i18n.Localization;
 import org.openide.util.ImageUtilities;
 
-import javax.swing.*;
+import javax.swing.AbstractAction;
+import javax.swing.Action;
+import javax.swing.SwingUtilities;
 import java.awt.event.ActionEvent;
 
-public class TogglePreviewAction extends AbstractAction {
+public class ToggleErrorPlaneAction extends AbstractAction {
     public static final String ICON_BASE_ENABLED = "com/willwinder/ugs/platform/surfacescanner/icons/eye.svg";
     public static final String ICON_BASE_DISABLED = "com/willwinder/ugs/platform/surfacescanner/icons/eyeoff.svg";
 
-    private final Renderable renderable;
+    private final AutoLevelPreview preview;
 
-    public TogglePreviewAction(Renderable renderable) {
-        this.renderable = renderable;
-        renderable.addListener(this::updateState);
+    public ToggleErrorPlaneAction(AutoLevelPreview preview) {
+        this.preview = preview;
+        preview.addListener(this::updateState);
         updateState();
     }
 
     private void updateState() {
         SwingUtilities.invokeLater(() -> {
-            String title = Localization.getString("autoleveler.panel.visible");
-            String icon = renderable.isEnabled() ? ICON_BASE_ENABLED : ICON_BASE_DISABLED;
+            String title = Localization.getString("autoleveler.panel.error-plane");
+            String icon = preview.isErrorPlaneVisible() ? ICON_BASE_ENABLED : ICON_BASE_DISABLED;
             putValue(NAME, title);
             putValue("menuText", title);
             putValue(Action.SHORT_DESCRIPTION, title);
             putValue("iconBase", icon);
             putValue(SMALL_ICON, ImageUtilities.loadImageIcon(icon, false));
-            putValue(Action.SELECTED_KEY, renderable.isEnabled());
+            putValue(Action.SELECTED_KEY, preview.isErrorPlaneVisible());
         });
     }
 
     @Override
     public void actionPerformed(ActionEvent e) {
         SwingUtilities.invokeLater(() -> {
-            boolean enabled = !renderable.isEnabled();
-            renderable.setEnabled(enabled);
+            boolean enabled = !preview.isErrorPlaneVisible();
+            preview.setErrorPlaneVisible(enabled);
             // Re-register when enabling so the preview still appears if the
             // Visualizer was closed and reopened while AutoLeveler stayed open.
-            if (enabled) {
-                RenderableUtils.registerRenderable(renderable);
+            if (preview.isEnabled()) {
+                RenderableUtils.registerRenderable(preview);
             }
         });
     }

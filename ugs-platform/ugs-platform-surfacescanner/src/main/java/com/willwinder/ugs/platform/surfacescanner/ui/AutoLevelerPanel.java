@@ -23,7 +23,8 @@ import com.willwinder.ugs.platform.surfacescanner.SurfaceScanner;
 import com.willwinder.ugs.platform.surfacescanner.actions.CaptureSurfacePointAction;
 import com.willwinder.ugs.platform.surfacescanner.actions.ScanSurfaceAction;
 import com.willwinder.ugs.platform.surfacescanner.actions.ToggleApplyToGcodeAction;
-import com.willwinder.ugs.platform.surfacescanner.actions.TogglePreviewAction;
+import com.willwinder.ugs.platform.surfacescanner.actions.ToggleErrorPlaneAction;
+import com.willwinder.ugs.platform.surfacescanner.actions.ToggleOffsetsAction;
 import com.willwinder.ugs.platform.surfacescanner.actions.ToggleTouchPlateAction;
 import com.willwinder.ugs.platform.surfacescanner.actions.UpdateMinMaxFromGcode;
 import com.willwinder.ugs.platform.surfacescanner.renderable.AutoLevelPreview;
@@ -266,7 +267,8 @@ public class AutoLevelerPanel extends JPanel {
 
     private JPanel createOptionsPanel() {
         return new WrappingRow(
-                new JCheckBox(new TogglePreviewAction(autoLevelPreview)),
+                new JCheckBox(new ToggleErrorPlaneAction(autoLevelPreview)),
+                new JCheckBox(new ToggleOffsetsAction(autoLevelPreview)),
                 new JCheckBox(new ToggleTouchPlateAction(autoLevelPreview)),
                 new JCheckBox(new ToggleApplyToGcodeAction(meshLevelManager)));
     }
@@ -287,7 +289,11 @@ public class AutoLevelerPanel extends JPanel {
         removePoint.setEnabled(false);
         manualPointTable.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) {
-                removePoint.setEnabled(manualPointTable.getSelectedRow() >= 0);
+                int selectedRow = manualPointTable.getSelectedRow();
+                removePoint.setEnabled(selectedRow >= 0);
+                if (autoLevelPreview != null) {
+                    autoLevelPreview.setSelectedMeasuredIndex(selectedRow);
+                }
             }
         });
         JButton clearPoints = new JButton(Localization.getString("autoleveler.panel.clear-points"));

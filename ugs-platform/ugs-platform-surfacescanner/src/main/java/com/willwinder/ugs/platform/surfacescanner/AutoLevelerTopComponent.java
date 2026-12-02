@@ -189,7 +189,8 @@ public final class AutoLevelerTopComponent extends TopComponent implements UGSEv
                     scanner.getProbeStartPositions(),
                     scanner.getScannedPoints(),
                     scanner.getProbeAreaMinZ(),
-                    scanner.getTouchPlateThickness()
+                    scanner.getTouchPlateThickness(),
+                    backend.getSettings().getAutoLevelSettings().getZSurface()
             );
         }
     }
