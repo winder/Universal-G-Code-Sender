@@ -167,7 +167,7 @@ public class AutoLevelProcessorTest {
     public void moveIsSplitWhereTheSurfaceTriangleChanges() throws Exception {
         AutoLevelProcessor processor = new AutoLevelProcessor(ARC_TOLERANCE, 0, flatTriangle());
 
-        assertEquals(List.of("G1X0Y0Z1", "G1X10Y0Z1", "G1X15Y0Z0"),
+        assertEquals(List.of("G1X0Y0Z1", "G1X10Y0Z1", "G1X15Y0Z1"),
                 processor.processCommand("G1X15Y0", stateAt(-5, 0, 0)));
     }
 

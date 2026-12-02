@@ -13,6 +13,7 @@ import com.willwinder.universalgcodesender.model.UnitUtils.Units;
 import org.junit.Test;
 import org.locationtech.jts.algorithm.RobustLineIntersector;
 import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.Triangle;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -70,6 +71,27 @@ public class DelaunaySurfaceInterpolatorTest {
     }
 
     @Test
+    public void outsideMeshClampsToNearestBoundaryEdge() {
+        DelaunaySurfaceInterpolator flat = new DelaunaySurfaceInterpolator(Arrays.asList(
+                new Position(0, 0, 1, Units.MM),
+                new Position(10, 0, 1, Units.MM),
+                new Position(0, 10, 1, Units.MM)));
+
+        assertEquals(1d, flat.surfaceHeightAt(-5, 0), 1e-9);
+        assertEquals(1d, flat.surfaceHeightAt(15, 0), 1e-9);
+        assertEquals(1d, flat.surfaceHeightAt(-1, -1), 1e-9);
+
+        DelaunaySurfaceInterpolator sloped = triangle();
+        // Just outside the hypotenuse from (10,0,1) to (0,10,3); projection is the midpoint.
+        assertEquals(2d, sloped.surfaceHeightAt(6, 6), 1e-6);
+        // Outside near the (0,10,3) corner.
+        assertEquals(3d, sloped.surfaceHeightAt(-1, 11), 1e-6);
+        // On-edge sample matches the clamp just outside that edge.
+        double onEdge = sloped.surfaceHeightAt(5, 0);
+        assertEquals(onEdge, sloped.surfaceHeightAt(5, -1), 1e-9);
+    }
+
+    @Test
     public void gridCrossingsMatchEdgeIntersectionsAndStayLinearBetweenThem() {
         List<Position> points = new ArrayList<>();
         for (int x = 0; x <= 4; x++) {
@@ -114,6 +136,11 @@ public class DelaunaySurfaceInterpolatorTest {
         for (int i = 0; i < samples.size() - 1; i++) {
             double start = samples.get(i);
             double end = samples.get(i + 1);
+            double mid = start + 0.5 * (end - start);
+            // Outside the hull, Z follows the nearest edge and need not stay linear along the path.
+            if (!isInsideSurface(surface, line[0] + mid * (line[2] - line[0]), line[1] + mid * (line[3] - line[1]))) {
+                continue;
+            }
             double left = start + 0.2 * (end - start);
             double right = start + 0.8 * (end - start);
             double leftHeight = heightAt(surface, line, left);
@@ -124,6 +151,20 @@ public class DelaunaySurfaceInterpolatorTest {
                 assertEquals("surface is not linear between " + start + " and " + end, interpolated, heightAt(surface, line, t), 1e-5);
             }
         }
+    }
+
+    private static boolean isInsideSurface(DelaunaySurfaceInterpolator surface, double x, double y) {
+        Coordinate point = new Coordinate(x, y);
+        for (Position[] triangle : surface.getTriangles()) {
+            if (Triangle.intersects(
+                    new Coordinate(triangle[0].getX(), triangle[0].getY()),
+                    new Coordinate(triangle[1].getX(), triangle[1].getY()),
+                    new Coordinate(triangle[2].getX(), triangle[2].getY()),
+                    point)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

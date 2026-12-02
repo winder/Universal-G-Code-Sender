@@ -296,7 +296,8 @@ public class AutoLevelProcessor implements CommandProcessor {
 
     /**
      * Surface correction added to a programmed Z, in that point's units.
-     * Zero outside the scanned area.
+     * Outside the scanned mesh the surface height is clamped to the nearest
+     * hull-edge sample so paths that leave the probed area stay continuous.
      */
     private double zOffsetAt(Position point) {
         Position position = point.getPositionIn(surfaceMeshUnits);

@@ -50,6 +50,7 @@ public class DelaunaySurfaceInterpolator {
     private final Units units;
     private final List<Position> points;
     private final List<Position[]> triangles;
+    private final List<BoundaryEdge> boundaryEdges;
     private final Map<VertexKey, List<Tri>> vertices;
     private final STRtree index;
     private final double minX;
@@ -136,9 +137,19 @@ public class DelaunaySurfaceInterpolator {
             throw new IllegalArgumentException(ERROR_NOT_ENOUGH_POINTS);
         }
 
+        List<BoundaryEdge> builtBoundary = new ArrayList<>();
+        for (Tri tri : builtMesh) {
+            for (int edge = 0; edge < 3; edge++) {
+                if (tri.neighbors[edge] == null) {
+                    builtBoundary.add(new BoundaryEdge(tri.vertex(edge), tri.vertex((edge + 1) % 3)));
+                }
+            }
+        }
+
         this.units = sourceUnits;
         this.points = List.copyOf(normalized);
         this.triangles = List.copyOf(builtTriangles);
+        this.boundaryEdges = List.copyOf(builtBoundary);
         this.vertices = builtVertices;
         this.index = builtIndex;
         this.index.build();
@@ -160,19 +171,39 @@ public class DelaunaySurfaceInterpolator {
         return triangles;
     }
 
+    /**
+     * Surface height at {@code (x, y)}. Inside a triangle this is barycentric
+     * interpolation; outside the mesh it is the Z of the nearest point on the
+     * convex-hull boundary so paths that leave the probed area stay continuous.
+     */
     public double surfaceHeightAt(double x, double y) {
-        if (x < minX || x > maxX || y < minY || y > maxY) {
-            return 0;
+        if (x >= minX && x <= maxX && y >= minY && y <= maxY) {
+            for (Tri triangle : trianglesAt(x, y)) {
+                return Triangle.interpolateZ(
+                        new Coordinate(x, y),
+                        new Coordinate(triangle.a.getX(), triangle.a.getY(), triangle.a.getZ()),
+                        new Coordinate(triangle.b.getX(), triangle.b.getY(), triangle.b.getZ()),
+                        new Coordinate(triangle.c.getX(), triangle.c.getY(), triangle.c.getZ()));
+            }
         }
+        return heightOnNearestBoundary(x, y);
+    }
 
-        for (Tri triangle : trianglesAt(x, y)) {
-            return Triangle.interpolateZ(
-                    new Coordinate(x, y),
-                    new Coordinate(triangle.a.getX(), triangle.a.getY(), triangle.a.getZ()),
-                    new Coordinate(triangle.b.getX(), triangle.b.getY(), triangle.b.getZ()),
-                    new Coordinate(triangle.c.getX(), triangle.c.getY(), triangle.c.getZ()));
+    private double heightOnNearestBoundary(double x, double y) {
+        double best = Double.POSITIVE_INFINITY;
+        double z = 0;
+        for (BoundaryEdge edge : boundaryEdges) {
+            double t = edge.len2 == 0d ? 0d : ((x - edge.ax) * edge.dx + (y - edge.ay) * edge.dy) / edge.len2;
+            t = Math.max(0d, Math.min(1d, t));
+            double px = edge.ax + t * edge.dx;
+            double py = edge.ay + t * edge.dy;
+            double d2 = (x - px) * (x - px) + (y - py) * (y - py);
+            if (d2 < best) {
+                best = d2;
+                z = edge.az + t * (edge.bz - edge.az);
+            }
         }
-        return 0;
+        return z;
     }
 
     /**
@@ -485,6 +516,26 @@ public class DelaunaySurfaceInterpolator {
 
     private static long bits(double value) {
         return value == 0d ? 0L : Double.doubleToLongBits(value);
+    }
+
+    private static final class BoundaryEdge {
+        final double ax;
+        final double ay;
+        final double az;
+        final double bz;
+        final double dx;
+        final double dy;
+        final double len2;
+
+        BoundaryEdge(Position a, Position b) {
+            this.ax = a.getX();
+            this.ay = a.getY();
+            this.az = a.getZ();
+            this.bz = b.getZ();
+            this.dx = b.getX() - a.getX();
+            this.dy = b.getY() - a.getY();
+            this.len2 = dx * dx + dy * dy;
+        }
     }
 
     private static final class Tri {

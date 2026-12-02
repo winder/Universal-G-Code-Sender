@@ -154,11 +154,12 @@ public class MeshLevelerTest {
         sendCommandExpectResult(ml, state, "G1X5Y0", "G1X5Y0Z5");
         sendCommandExpectResult(ml, state, "G1X0Y5", "G1X0Y5Z5");
         sendCommandExpectResult(ml, state, "G1X2Y2", "G1X2Y2Z4");
-        sendCommandExpectResult(ml, state, "G1X6Y6", "G1X6Y6Z0");
+        // Outside the triangle: clamp to the hypotenuse (both endpoints Z=10).
+        sendCommandExpectResult(ml, state, "G1X6Y6", "G1X6Y6Z10");
     }
 
     @Test
-    public void smallerProbedAreaShouldNotInterpolateUnprobedArea() {
+    public void smallerProbedAreaClampsOutsideToNearestEdge() {
         MeshLeveler ml = new MeshLeveler(0.0, BIG_FLAT_GRID_Z1);
 
         GcodeState state = new GcodeState();
@@ -169,9 +170,9 @@ public class MeshLevelerTest {
         sendCommandExpectResult(ml, state, "G1X0Y0Z0", "G1X0Y0Z1");
         sendCommandExpectResult(ml, state, "G1X10Y10Z0", "G1X10Y10Z1");
 
-        // Area outside should not be leveled
-        sendCommandExpectResult(ml, state, "G1X-1Y-1Z0", "G1X-1Y-1Z0");
-        sendCommandExpectResult(ml, state, "G1X11Y11Z0", "G1X11Y11Z0");
+        // Outside the mesh clamps to the flat hull edge (Z=1).
+        sendCommandExpectResult(ml, state, "G1X-1Y-1Z0", "G1X-1Y-1Z1");
+        sendCommandExpectResult(ml, state, "G1X11Y11Z0", "G1X11Y11Z1");
     }
 
     @Test
