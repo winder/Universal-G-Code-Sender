@@ -22,6 +22,8 @@ import java.awt.AWTEvent;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Insets;
+import java.awt.Point;
+import java.awt.Rectangle;
 import java.awt.Toolkit;
 import java.awt.event.AWTEventListener;
 import java.awt.event.ComponentAdapter;
@@ -32,6 +34,7 @@ import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JPopupMenu;
 import javax.swing.JToolBar;
+import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 
 /**
@@ -126,35 +129,44 @@ public class ToolbarWithOverflow extends JToolBar {
                         popup.setVisible(false);
                         return;
                     }
-                    if (event.getSource() == popup) {
-                        if (popup.isShowing() && e.getID() == MouseEvent.MOUSE_EXITED) {
-                            int minX = popup.getLocationOnScreen().x;
-                            int maxX = popup.getLocationOnScreen().x + popup.getWidth();
-                            int minY = popup.getLocationOnScreen().y;
-                            int maxY = popup.getLocationOnScreen().y + popup.getHeight();
-                            if (e.getXOnScreen() < minX || e.getXOnScreen() >= maxX || e.getYOnScreen() < minY || e.getYOnScreen() >= maxY) {
-                                showingPopup = null;
-                                popup.setVisible(false);
-                            }
-                        }
-                    } else {
-                        if (popup.isShowing() && overflowButton.isShowing() && (e.getID() == MouseEvent.MOUSE_MOVED || e.getID() == MouseEvent.MOUSE_EXITED)) {
-                            int minX = overflowButton.getLocationOnScreen().x;
-                            int maxX = getOrientation() == HORIZONTAL ? minX + popup.getWidth()
-                                    : minX + overflowButton.getWidth() + popup.getWidth();
-                            int minY = overflowButton.getLocationOnScreen().y;
-                            int maxY = getOrientation() == HORIZONTAL ? minY + overflowButton.getHeight() + popup.getHeight()
-                                    : minY + popup.getHeight();
-                            if (e.getXOnScreen() < minX || e.getYOnScreen() < minY || e.getXOnScreen() > maxX || e.getYOnScreen() > maxY) {
-                                showingPopup = null;
-                                popup.setVisible(false);
-                            }
-                        }
+                    if (!popup.isShowing() || !overflowButton.isShowing()) {
+                        return;
+                    }
+                    if (e.getID() != MouseEvent.MOUSE_MOVED && e.getID() != MouseEvent.MOUSE_EXITED) {
+                        return;
+                    }
+                    // Keep the menu open while the pointer is over the overflow button, the
+                    // popup, or any of its children. Using the popup's real on-screen bounds
+                    // matters when PopupFactory shifts the menu (e.g. left over panel content
+                    // so it stays on screen in a narrow dock) — the old assumed geometry from
+                    // the button position alone closed the menu as soon as the cursor entered
+                    // that shifted area.
+                    Component source = e.getComponent();
+                    if (source != null && (source == overflowButton
+                            || SwingUtilities.isDescendingFrom(source, overflowButton)
+                            || SwingUtilities.isDescendingFrom(source, popup))) {
+                        return;
+                    }
+                    if (!isPointerInOverflowSafeZone(e.getLocationOnScreen())) {
+                        showingPopup = null;
+                        popup.setVisible(false);
                     }
                 }
             };
         }
         return awtEventListener;
+    }
+
+    /**
+     * Union of the overflow button and the popup's actual screen bounds.
+     */
+    private boolean isPointerInOverflowSafeZone(Point screenPoint) {
+        if (screenPoint == null || !popup.isShowing() || !overflowButton.isShowing()) {
+            return false;
+        }
+        Rectangle buttonBounds = new Rectangle(overflowButton.getLocationOnScreen(), overflowButton.getSize());
+        Rectangle popupBounds = new Rectangle(popup.getLocationOnScreen(), popup.getSize());
+        return buttonBounds.union(popupBounds).contains(screenPoint);
     }
 
     @Override

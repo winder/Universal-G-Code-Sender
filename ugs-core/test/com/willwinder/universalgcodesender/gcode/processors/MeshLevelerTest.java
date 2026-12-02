@@ -89,7 +89,7 @@ public class MeshLevelerTest {
     @Test
     public void testNotEnoughPoints() {
         expectedEx.expect(IllegalArgumentException.class);
-        expectedEx.expectMessage(MeshLeveler.ERROR_NOT_ENOUGH_SAMPLES);
+        expectedEx.expectMessage(DelaunaySurfaceInterpolator.ERROR_NOT_ENOUGH_POINTS);
 
         Position[][] grid = {
                 {new Position(MM)},
@@ -102,7 +102,7 @@ public class MeshLevelerTest {
     @Test
     public void testNonRectangularGrid() {
         expectedEx.expect(IllegalArgumentException.class);
-        expectedEx.expectMessage(MeshLeveler.ERROR_MESH_SHAPE);
+        expectedEx.expectMessage(DelaunaySurfaceInterpolator.ERROR_DUPLICATE_POINT);
 
         Position[][] grid = {
                 {new Position(MM), new Position(MM)},
@@ -113,59 +113,53 @@ public class MeshLevelerTest {
     }
 
     @Test
-    public void testXAlignment() {
+    public void testDuplicatePoint() {
         expectedEx.expect(IllegalArgumentException.class);
-        expectedEx.expectMessage(MeshLeveler.ERROR_X_ALIGNMENT);
+        expectedEx.expectMessage(DelaunaySurfaceInterpolator.ERROR_DUPLICATE_POINT);
+
+        List<Position> points = List.of(
+                new Position(0, 0, 0, MM),
+                new Position(1, 0, 1, MM),
+                new Position(0, 1, 1, MM),
+                new Position(0, 0, 2, MM));
+        new MeshLeveler(0.0, points);
+    }
+
+    @Test
+    public void testCollinearPoints() {
+        expectedEx.expect(IllegalArgumentException.class);
+        expectedEx.expectMessage(DelaunaySurfaceInterpolator.ERROR_NOT_ENOUGH_POINTS);
 
         Position[][] grid = {
-                {new Position(0, 0, 0, MM), new Position(1, 0, 0, MM)},
-                {new Position(10, 1, 0, MM), new Position(1, 1, 0, MM)}
+                {new Position(0, 0, 0, MM), new Position(1, 0, 1, MM)},
+                {new Position(2, 0, 2, MM), new Position(3, 0, 3, MM)}
         };
 
         new MeshLeveler(0.0, grid);
     }
 
     @Test
-    public void testYAlignment() {
-        expectedEx.expect(IllegalArgumentException.class);
-        expectedEx.expectMessage(MeshLeveler.ERROR_Y_ALIGNMENT);
+    public void testScatteredTriangleInterpolation() {
+        List<Position> points = List.of(
+                new Position(0, 0, 0, MM),
+                new Position(10, 0, 10, MM),
+                new Position(0, 10, 10, MM));
+        MeshLeveler ml = new MeshLeveler(0.0, points);
 
-        Position[][] grid = {
-                {new Position(0, 0, 0, MM), new Position(0, 0, 0, MM)},
-                {new Position(1, 0, 0, MM), new Position(1, 1, 0, MM)}
-        };
+        GcodeState state = new GcodeState();
+        state.currentPoint = new Position(0, 0, 0, MM);
+        state.inAbsoluteMode = true;
 
-        new MeshLeveler(0.0, grid);
+        sendCommandExpectResult(ml, state, "G1X0Y0", "G1X0Y0Z0");
+        sendCommandExpectResult(ml, state, "G1X5Y0", "G1X5Y0Z5");
+        sendCommandExpectResult(ml, state, "G1X0Y5", "G1X0Y5Z5");
+        sendCommandExpectResult(ml, state, "G1X2Y2", "G1X2Y2Z4");
+        // Outside the triangle: clamp to the hypotenuse (both endpoints Z=10).
+        sendCommandExpectResult(ml, state, "G1X6Y6", "G1X6Y6Z10");
     }
 
     @Test
-    public void testXAscention() {
-        expectedEx.expect(IllegalArgumentException.class);
-        expectedEx.expectMessage(MeshLeveler.ERROR_X_ASCENTION);
-
-        Position[][] grid = {
-                {new Position(10, 0, 0, MM), new Position(10, 10, 0, MM)},
-                {new Position(0, 0, 0, MM), new Position(0, 10, 0, MM)}
-        };
-
-        new MeshLeveler(0.0, grid);
-    }
-
-    @Test
-    public void testYAscention() {
-        expectedEx.expect(IllegalArgumentException.class);
-        expectedEx.expectMessage(MeshLeveler.ERROR_Y_ASCENTION);
-
-        Position[][] grid = {
-                {new Position(0, 10, 0, MM), new Position(0, 0, 0, MM)},
-                {new Position(10, 0, 0, MM), new Position(10, 10, 0, MM)}
-        };
-
-        new MeshLeveler(0.0, grid);
-    }
-
-    @Test
-    public void smallerProbedAreaShouldNotInterpolateUnprobedArea() {
+    public void smallerProbedAreaClampsOutsideToNearestEdge() {
         MeshLeveler ml = new MeshLeveler(0.0, BIG_FLAT_GRID_Z1);
 
         GcodeState state = new GcodeState();
@@ -176,9 +170,9 @@ public class MeshLevelerTest {
         sendCommandExpectResult(ml, state, "G1X0Y0Z0", "G1X0Y0Z1");
         sendCommandExpectResult(ml, state, "G1X10Y10Z0", "G1X10Y10Z1");
 
-        // Area outside should not be leveled
-        sendCommandExpectResult(ml, state, "G1X-1Y-1Z0", "G1X-1Y-1Z0");
-        sendCommandExpectResult(ml, state, "G1X11Y11Z0", "G1X11Y11Z0");
+        // Outside the mesh clamps to the flat hull edge (Z=1).
+        sendCommandExpectResult(ml, state, "G1X-1Y-1Z0", "G1X-1Y-1Z1");
+        sendCommandExpectResult(ml, state, "G1X11Y11Z0", "G1X11Y11Z1");
     }
 
     @Test
