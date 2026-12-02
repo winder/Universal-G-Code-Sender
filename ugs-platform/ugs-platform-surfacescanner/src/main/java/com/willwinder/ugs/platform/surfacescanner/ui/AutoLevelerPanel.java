@@ -26,12 +26,17 @@ import com.willwinder.ugs.platform.surfacescanner.actions.ToggleApplyToGcodeActi
 import com.willwinder.ugs.platform.surfacescanner.actions.ToggleErrorPlaneAction;
 import com.willwinder.ugs.platform.surfacescanner.actions.ToggleOffsetsAction;
 import com.willwinder.ugs.platform.surfacescanner.actions.ToggleTouchPlateAction;
+import com.willwinder.ugs.nbm.visualizer.actions.JogToHereAction;
 import com.willwinder.ugs.platform.surfacescanner.actions.UpdateMinMaxFromGcode;
 import com.willwinder.ugs.platform.surfacescanner.renderable.AutoLevelPreview;
 import com.willwinder.universalgcodesender.i18n.Localization;
+import com.willwinder.universalgcodesender.model.BackendAPI;
+import com.willwinder.universalgcodesender.model.PartialPosition;
 import com.willwinder.universalgcodesender.model.Position;
 import com.willwinder.universalgcodesender.model.Unit;
 import com.willwinder.universalgcodesender.model.UnitUtils;
+import com.willwinder.universalgcodesender.services.JogService;
+import com.willwinder.universalgcodesender.services.LookupService;
 import com.willwinder.universalgcodesender.uielements.components.PercentSpinner;
 import com.willwinder.universalgcodesender.uielements.components.UnitSpinner;
 import com.willwinder.universalgcodesender.utils.AutoLevelSettings;
@@ -45,7 +50,9 @@ import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
+import javax.swing.JMenuItem;
 import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.JSeparator;
 import javax.swing.JSpinner;
@@ -66,10 +73,17 @@ import java.awt.FontMetrics;
 import java.awt.Insets;
 import java.awt.LayoutManager;
 import java.awt.Rectangle;
+import java.awt.Toolkit;
+import java.awt.datatransfer.Clipboard;
+import java.awt.datatransfer.StringSelection;
+import java.awt.event.ActionEvent;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.text.DecimalFormat;
 import java.text.NumberFormat;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -96,6 +110,7 @@ public class AutoLevelerPanel extends JPanel {
     private JTable manualPointTable;
     private JLabel manualStatusLabel;
     private JButton settingsToggle;
+    private JButton removePoint;
     private JPanel settingsSummary;
     private JLabel settingsSummaryBounds;
     private JLabel settingsSummaryProbe;
@@ -284,7 +299,7 @@ public class AutoLevelerPanel extends JPanel {
         manualPointTable.setPreferredScrollableViewportSize(new Dimension(160, 90));
         useCoordinateFormat(manualPointTable);
         pointList.add(new JScrollPane(manualPointTable), "grow, pushy, gaptop 4, wrap");
-        JButton removePoint = new JButton(Localization.getString("autoleveler.panel.remove-point"));
+        removePoint = new JButton(Localization.getString("autoleveler.panel.remove-point"));
         removePoint.addActionListener(e -> surfaceScanner.removeManualPoint(manualPointTable.getSelectedRow()));
         removePoint.setEnabled(false);
         manualPointTable.getSelectionModel().addListSelectionListener(e -> {
@@ -296,6 +311,7 @@ public class AutoLevelerPanel extends JPanel {
                 }
             }
         });
+        installPointTablePopupMenu();
         JButton clearPoints = new JButton(Localization.getString("autoleveler.panel.clear-points"));
         clearPoints.addActionListener(e -> surfaceScanner.clearManualPoints());
         pointList.add(removePoint, "growx, split 2");
@@ -306,6 +322,78 @@ public class AutoLevelerPanel extends JPanel {
         surfaceScanner.addListener(this::updateManualStatus);
         updateManualStatus();
         return pointList;
+    }
+
+    private void installPointTablePopupMenu() {
+        JPopupMenu popup = new JPopupMenu();
+        JMenuItem removeItem = new JMenuItem(Localization.getString("autoleveler.panel.remove-point"));
+        removeItem.addActionListener(e -> removePoint.doClick());
+        JMenuItem jogItem = new JMenuItem(Localization.getString("autoleveler.panel.jog-to-xy"));
+        jogItem.setToolTipText(Localization.getString("platform.visualizer.popup.submenu.jogToHereHint"));
+        jogItem.addActionListener(e -> jogToSelectedPoint());
+        JMenuItem copyItem = new JMenuItem(Localization.getString("autoleveler.panel.copy-xyz"));
+        copyItem.addActionListener(e -> copySelectedPointCoordinates());
+        popup.add(removeItem);
+        popup.add(jogItem);
+        popup.add(copyItem);
+
+        manualPointTable.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent e) {
+                showPointTablePopup(e, popup, jogItem);
+            }
+
+            @Override
+            public void mouseReleased(MouseEvent e) {
+                showPointTablePopup(e, popup, jogItem);
+            }
+        });
+    }
+
+    private void showPointTablePopup(MouseEvent e, JPopupMenu popup, JMenuItem jogItem) {
+        if (!e.isPopupTrigger() || !manualPointTable.isEnabled()) {
+            return;
+        }
+        int row = manualPointTable.rowAtPoint(e.getPoint());
+        if (row < 0) {
+            return;
+        }
+        manualPointTable.setRowSelectionInterval(row, row);
+        BackendAPI backend = LookupService.lookup(BackendAPI.class);
+        jogItem.setEnabled(backend != null && new JogService(backend).canJog());
+        popup.show(e.getComponent(), e.getX(), e.getY());
+    }
+
+    private void jogToSelectedPoint() {
+        Position point = selectedMeasuredPoint();
+        if (point == null) {
+            return;
+        }
+        BackendAPI backend = LookupService.lookup(BackendAPI.class);
+        if (backend == null) {
+            return;
+        }
+        new JogToHereAction(new JogService(backend), point).actionPerformed(
+                new ActionEvent(manualPointTable, ActionEvent.ACTION_PERFORMED, "jog-to-xy"));
+    }
+
+    private void copySelectedPointCoordinates() {
+        Position point = selectedMeasuredPoint();
+        if (point == null) {
+            return;
+        }
+        Clipboard clipboard = Toolkit.getDefaultToolkit().getSystemClipboard();
+        PartialPosition xyz = PartialPosition.from(point);
+        clipboard.setContents(new StringSelection(xyz.getFormattedGCode()), null);
+    }
+
+    private Position selectedMeasuredPoint() {
+        int selectedRow = manualPointTable.getSelectedRow();
+        List<Position> points = surfaceScanner.getScannedPoints();
+        if (selectedRow < 0 || selectedRow >= points.size()) {
+            return null;
+        }
+        return points.get(selectedRow);
     }
 
     private void setSettingsExpanded(boolean expanded) {
