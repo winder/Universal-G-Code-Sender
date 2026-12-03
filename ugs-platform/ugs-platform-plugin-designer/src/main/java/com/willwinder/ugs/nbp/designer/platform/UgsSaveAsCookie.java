@@ -18,6 +18,7 @@
  */
 package com.willwinder.ugs.nbp.designer.platform;
 
+import com.willwinder.ugs.designer.io.gcode.GcodeDesignWriter;
 import com.willwinder.ugs.designer.io.svg.SvgWriter;
 import com.willwinder.ugs.designer.io.ugsd.UgsDesignWriter;
 import com.willwinder.ugs.designer.logic.ControllerFactory;
@@ -37,17 +38,19 @@ import org.apache.commons.lang3.StringUtils;
 import static com.willwinder.ugs.designer.actions.SaveAction.UGSD_EXT;
 
 /**
- * Provides support for saving the file as... in either the UGS design or SVG format.
+ * Provides support for saving the file as... in either the UGS design, SVG or G-code format.
  *
  * @author Joacim Breiler
  */
 public class UgsSaveAsCookie implements SaveAsCapable, SaveAsFileFilterProvider, Node.Cookie {
+    private static final String GCODE_EXTENSION = ".gcode";
 
     @Override
     public List<FileFilter> getSaveAsFileFilters() {
         return List.of(
                 new FileNameExtensionFilter("UGS Design (ugsd)", "ugsd"),
-                new FileNameExtensionFilter("Scalable Vector Graphics (svg)", "svg"));
+                new FileNameExtensionFilter("Scalable Vector Graphics (svg)", "svg"),
+                new FileNameExtensionFilter("G-code (gcode)", "gcode", "nc"));
     }
 
     @Override
@@ -55,6 +58,12 @@ public class UgsSaveAsCookie implements SaveAsCapable, SaveAsFileFilterProvider,
         if (StringUtils.endsWithIgnoreCase(name, SvgWriter.SVG_EXTENSION)) {
             File file = new File(folder.getPath(), name);
             new SvgWriter().write(file, ControllerFactory.getController());
+            return;
+        }
+
+        if (StringUtils.endsWithIgnoreCase(name, GCODE_EXTENSION)) {
+            File file = new File(folder.getPath(), name);
+            new GcodeDesignWriter().write(file, ControllerFactory.getController());
             return;
         }
 
