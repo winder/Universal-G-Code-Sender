@@ -22,5 +22,5 @@ package com.willwinder.ugs.designer.io.ugsd.v1;
  * @author Joacim Breiler
  */
 public enum EntityTypeV1 {
-    PATH, GROUP, ELLIPSE, RECTANGLE, POINT, TEXT, RASTER
+    PATH, GROUP, ELLIPSE, RECTANGLE, POINT, TEXT, RASTER, MESH
 }

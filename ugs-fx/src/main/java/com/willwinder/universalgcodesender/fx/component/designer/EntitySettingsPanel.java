@@ -32,8 +32,12 @@ import com.willwinder.ugs.designer.entities.EntitySetting;
 import com.willwinder.ugs.designer.entities.cuttable.Cuttable;
 import com.willwinder.ugs.designer.entities.cuttable.CutType;
 import com.willwinder.ugs.designer.entities.cuttable.Direction;
+import com.willwinder.ugs.designer.entities.cuttable.IndexedSides;
+import com.willwinder.ugs.designer.entities.cuttable.MeshModel;
+import com.willwinder.ugs.designer.entities.cuttable.MeshStrategy;
 import com.willwinder.ugs.designer.entities.cuttable.PlungeType;
 import com.willwinder.ugs.designer.entities.cuttable.Rectangle;
+import com.willwinder.ugs.designer.entities.cuttable.RotaryAxis;
 import com.willwinder.ugs.designer.entities.cuttable.Text;
 import com.willwinder.ugs.designer.entities.cuttable.ToolPathDirection;
 import com.willwinder.ugs.designer.entities.selection.SelectionListener;
@@ -78,6 +82,7 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Button;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.FlowPane;
@@ -144,6 +149,26 @@ public class EntitySettingsPanel extends VBox {
             EntitySetting.RASTER_LEVELS,
             EntitySetting.RASTER_INVERT);
 
+    /**
+     * The cut settings that do not apply to a model carved around a rotary axis, where the depth
+     * follows from the model and the stock and the lines always run along the rotary axis.
+     */
+    private static final List<EntitySetting> NON_ROTARY_CUT_KEYS = List.of(
+            EntitySetting.START_DEPTH,
+            EntitySetting.TARGET_DEPTH,
+            EntitySetting.TOOL_PATH_ANGLE);
+
+    /**
+     * The cut settings of 3D models, which come from the models rather than the cut type. The
+     * strategy takes the place of the roughing switch of other height maps.
+     */
+    private static final List<EntitySetting> MESH_CUT_KEYS = List.of(
+            EntitySetting.MESH_STRATEGY,
+            EntitySetting.ROTARY_INDEXED_SIDES,
+            EntitySetting.ROTARY_TOOL_REACH);
+
+    private static final double QUARTER_TURN = 90;
+
     private static final List<EntitySetting> CUT_KEYS = List.of(
             EntitySetting.CUT_TYPE,
             EntitySetting.START_DEPTH,
@@ -157,6 +182,9 @@ public class EntitySettingsPanel extends VBox {
             EntitySetting.TOOL_PATH_DIRECTION,
             EntitySetting.PLUNGE_TYPE,
             EntitySetting.ROUGHING,
+            EntitySetting.MESH_STRATEGY,
+            EntitySetting.ROTARY_INDEXED_SIDES,
+            EntitySetting.ROTARY_TOOL_REACH,
             EntitySetting.FINISHING_PASS,
             EntitySetting.STOCK_TO_LEAVE,
             EntitySetting.FINISHING_PASS_DIRECTION,
@@ -264,13 +292,26 @@ public class EntitySettingsPanel extends VBox {
             getChildren().add(section("Raster", rasterRows));
         }
 
+        VBox modelRows = buildModelRows(common, cuttables, labelWidth);
+        if (!modelRows.getChildren().isEmpty()) {
+            getChildren().add(section("3D model", modelRows));
+        }
+
         // Which cut settings apply is decided by the cut type alone, as in the classic designer.
         Set<EntitySetting> cutSettings = commonCutTypeSettings(cuttables);
         if (cuttables.stream().noneMatch(Cuttable::hasTabs)) {
             cutSettings.remove(EntitySetting.TAB_COUNT);
         }
+        if (cuttables.stream().anyMatch(EntitySettingsPanel::isRotaryModel)) {
+            NON_ROTARY_CUT_KEYS.forEach(cutSettings::remove);
+        }
+        if (cutSettings.contains(EntitySetting.ROUGHING) && common.contains(EntitySetting.MESH_STRATEGY)) {
+            cutSettings.remove(EntitySetting.ROUGHING);
+            MESH_CUT_KEYS.stream().filter(common::contains).forEach(cutSettings::add);
+        }
         boolean finishing = cutSettings.contains(EntitySetting.FINISHING_PASS) && cuttables.stream().anyMatch(Cuttable::isFinishingPass);
-        boolean roughing = cutSettings.contains(EntitySetting.ROUGHING) && cuttables.stream().anyMatch(EntitySettingsPanel::isRoughing);
+        boolean roughing = (cutSettings.contains(EntitySetting.ROUGHING) || cutSettings.contains(EntitySetting.MESH_STRATEGY))
+                && cuttables.stream().anyMatch(EntitySettingsPanel::isRoughing);
         if (!finishing) {
             cutSettings.remove(EntitySetting.FINISHING_PASS_DIRECTION);
         }
@@ -314,6 +355,85 @@ public class EntitySettingsPanel extends VBox {
                     strip.getChildren().add(button);
                 });
         return strip;
+    }
+
+    private static boolean isRotaryModel(Cuttable cuttable) {
+        return cuttable instanceof MeshModel model && model.isRotary();
+    }
+
+    /**
+     * The alignment of the selected 3D models and the rotary axis to carve them around. The rows
+     * are only shown when every selected entity is a 3D model.
+     */
+    private VBox buildModelRows(Set<EntitySetting> common, List<Cuttable> cuttables, DoubleProperty labelWidth) {
+        VBox rows = new VBox(SPACING);
+        if (!common.contains(EntitySetting.ROTARY_AXIS)) {
+            return rows;
+        }
+
+        List<MeshModel> models = cuttables.stream().map(MeshModel.class::cast).toList();
+        rows.getChildren().addAll(
+                modelRotationRow(EntitySetting.MODEL_ROTATION_X, "X", MeshModel::getRotationX, MeshModel::setRotationX, models, labelWidth),
+                modelRotationRow(EntitySetting.MODEL_ROTATION_Y, "Y", MeshModel::getRotationY, MeshModel::setRotationY, models, labelWidth),
+                modelRotationRow(EntitySetting.MODEL_ROTATION_Z, "Z", MeshModel::getRotationZ, MeshModel::setRotationZ, models, labelWidth));
+
+        ComboBox<RotaryAxis> rotaryAxisCombo = controls.enumCombo(RotaryAxis.values(), RotaryAxis::getLabel, _ -> Optional.empty(),
+                cuttable -> ((MeshModel) cuttable).getRotaryAxis(),
+                (cuttable, rotaryAxis) -> ((MeshModel) cuttable).setRotaryAxis(rotaryAxis), cuttables);
+        // The rotary axis decides which cut settings apply, so the rows are rebuilt when it changes
+        rotaryAxisCombo.valueProperty().addListener((_, oldAxis, newAxis) -> {
+            if (newAxis != null && newAxis != oldAxis) {
+                Platform.runLater(this::rebuild);
+            }
+        });
+        rows.getChildren().add(new EntitySettingsRow(labelWidth, EntitySetting.ROTARY_AXIS.getLabel(), rotaryAxisCombo));
+
+        if (common.contains(EntitySetting.ROTARY_STOCK_DIAMETER)) {
+            UnitTextField stockDiameterField = controls.doubleField(MeshModel::getStockDiameter, MeshModel::setStockDiameter, models, Unit.MM);
+            rows.getChildren().add(new EntitySettingsRow(labelWidth, EntitySetting.ROTARY_STOCK_DIAMETER.getLabel(), stockDiameterField));
+        }
+
+        return rows;
+    }
+
+    private EntitySettingsRowGroup modelRotationRow(EntitySetting setting, String axisName,
+                                                    ToDoubleFunction<MeshModel> getter,
+                                                    EntitySettingsControlFactory.DoubleSetter<MeshModel> setter,
+                                                    List<MeshModel> models, DoubleProperty labelWidth) {
+        UnitTextField field = controls.doubleField(getter, setter, models, Unit.DEGREE);
+        EntitySettingsRow row = new EntitySettingsRow(labelWidth, setting.getLabel(), field);
+
+        Button quarterTurnButton = new Button("+" + (int) QUARTER_TURN + "°");
+        quarterTurnButton.getStyleClass().add("flip-button");
+        Tooltip tooltip = new Tooltip("Rotate the model " + (int) QUARTER_TURN + "° around the " + axisName + " axis");
+        tooltip.setShowDelay(Duration.millis(100));
+        quarterTurnButton.setTooltip(tooltip);
+        quarterTurnButton.setOnAction(_ -> turnQuarter(models, getter, setter, setting));
+        return new EntitySettingsRowGroup(quarterTurnButton, row);
+    }
+
+    private static void turnQuarter(List<MeshModel> models, ToDoubleFunction<MeshModel> getter,
+                                    EntitySettingsControlFactory.DoubleSetter<MeshModel> setter, EntitySetting setting) {
+        Map<MeshModel, Double> before = new HashMap<>();
+        models.forEach(model -> before.put(model, getter.applyAsDouble(model)));
+        UndoableAction action = new UndoableAction() {
+            @Override
+            public void redo() {
+                before.forEach((model, rotation) -> setter.set(model, (rotation + QUARTER_TURN) % 360));
+            }
+
+            @Override
+            public void undo() {
+                before.forEach(setter::set);
+            }
+
+            @Override
+            public String toString() {
+                return "Change " + setting.getLabel();
+            }
+        };
+        action.redo();
+        ControllerFactory.getController().getUndoManager().addAction(action);
     }
 
     private static boolean isRoughing(Cuttable cuttable) {
@@ -684,6 +804,12 @@ public class EntitySettingsPanel extends VBox {
                     EntitySettingIcons::plungeType, Cuttable::getPlungeType, Cuttable::setPlungeType, entities);
             case ROUGHING -> rebuildingSwitch(EntitySettingsPanel::isRoughing,
                     (entity, value) -> entity.setEntitySetting(EntitySetting.ROUGHING, value), entities);
+            case MESH_STRATEGY -> strategyControl(entities);
+            case ROTARY_INDEXED_SIDES -> controls.enumCombo(IndexedSides.values(), IndexedSides::getLabel, _ -> Optional.empty(),
+                    entity -> ((MeshModel) entity).getIndexedSides(),
+                    (entity, sides) -> ((MeshModel) entity).setIndexedSides(sides), entities);
+            case ROTARY_TOOL_REACH -> controls.doubleField(MeshModel::getToolReach, MeshModel::setToolReach,
+                    entities.stream().map(MeshModel.class::cast).toList(), Unit.MM);
             case FINISHING_PASS -> rebuildingSwitch(Cuttable::isFinishingPass, Cuttable::setFinishingPass, entities);
             case STOCK_TO_LEAVE ->
                     controls.doubleField(Cuttable::getStockToLeave, Cuttable::setStockToLeave, entities, Unit.MM);
@@ -730,6 +856,26 @@ public class EntitySettingsPanel extends VBox {
         SwitchButton control = controls.switchControl(getter, setter, entities);
         control.selectedProperty().addListener((_, _, _) -> Platform.runLater(this::rebuild));
         return leftAligned(control);
+    }
+
+    /**
+     * The strategy of 3D models, which decides whether the stock to leave and the indexed settings
+     * are shown, so the rows are rebuilt when it changes. The indexed finish is only offered when
+     * every model is on a rotary axis.
+     */
+    private ComboBox<MeshStrategy> strategyControl(List<Cuttable> entities) {
+        MeshStrategy[] strategies = entities.stream().allMatch(EntitySettingsPanel::isRotaryModel)
+                ? MeshStrategy.values()
+                : new MeshStrategy[]{MeshStrategy.ROUGHING, MeshStrategy.FINISH};
+        ComboBox<MeshStrategy> combo = controls.enumCombo(strategies, MeshStrategy::getLabel, _ -> Optional.empty(),
+                entity -> ((MeshModel) entity).getStrategy(),
+                (entity, strategy) -> ((MeshModel) entity).setStrategy(strategy), entities);
+        combo.valueProperty().addListener((_, oldStrategy, newStrategy) -> {
+            if (newStrategy != null && newStrategy != oldStrategy) {
+                Platform.runLater(this::rebuild);
+            }
+        });
+        return combo;
     }
 
     private ComboBox<CutType> cutTypeControl(List<Cuttable> entities) {

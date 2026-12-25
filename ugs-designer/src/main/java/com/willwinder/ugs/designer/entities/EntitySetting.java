@@ -64,7 +64,15 @@ public enum EntitySetting {
     STOCK_TO_LEAVE("Stock to leave"),
     FINISHING_PASS_DIRECTION("Finishing pass direction"),
     TABS("Tabs"),
-    TAB_COUNT("Number of tabs");
+    TAB_COUNT("Number of tabs"),
+    MODEL_ROTATION_X("Rotate X"),
+    MODEL_ROTATION_Y("Rotate Y"),
+    MODEL_ROTATION_Z("Rotate Z"),
+    ROTARY_AXIS("Rotary axis"),
+    ROTARY_STOCK_DIAMETER("Stock diameter"),
+    MESH_STRATEGY("Strategy"),
+    ROTARY_INDEXED_SIDES("Indexed sides"),
+    ROTARY_TOOL_REACH("Tool reach");
 
     public static final List<EntitySetting> TRANSFORMATION_SETTINGS = List.of(
             EntitySetting.POSITION_X,

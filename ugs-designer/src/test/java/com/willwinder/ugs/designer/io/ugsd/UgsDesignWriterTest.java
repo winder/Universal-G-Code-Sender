@@ -31,7 +31,13 @@ import com.willwinder.ugs.designer.entities.Anchor;
 import com.willwinder.ugs.designer.entities.Entity;
 import com.willwinder.ugs.designer.entities.EntityGroup;
 import com.willwinder.ugs.designer.entities.cuttable.Group;
+import com.willwinder.ugs.designer.entities.cuttable.IndexedSides;
+import com.willwinder.ugs.designer.entities.cuttable.MeshModel;
+import com.willwinder.ugs.designer.entities.cuttable.MeshStrategy;
 import com.willwinder.ugs.designer.entities.cuttable.Rectangle;
+import com.willwinder.ugs.designer.entities.cuttable.RotaryAxis;
+import com.willwinder.ugs.designer.io.stl.StlMesh;
+import com.willwinder.ugs.designer.io.stl.StlTestFiles;
 import com.willwinder.ugs.designer.logic.Controller;
 import com.willwinder.ugs.designer.logic.DesignModel;
 import com.willwinder.ugs.designer.model.CoolantMode;
@@ -192,6 +198,35 @@ public class UgsDesignWriterTest {
         rootEntity.addChild(new Rectangle());
         when(model.getRootEntity()).thenReturn(rootEntity);
         return writeAndRead(settings, model);
+    }
+
+    @Test
+    public void write_shouldPersistMeshModels() {
+        MeshModel model = new MeshModel(new StlMesh(StlTestFiles.box(0, 0, 0, 20, 10, 4)));
+        model.setRotationX(90);
+        model.setPosition(new Point2D.Double(30, 40));
+        model.setRotaryAxis(RotaryAxis.B);
+        model.setStockDiameter(25);
+        model.setStrategy(MeshStrategy.INDEXED_FINISH);
+        model.setIndexedSides(IndexedSides.EIGHT);
+        model.setToolReach(9);
+        DesignModel designModel = new DesignModel();
+        designModel.insertEntities(List.of(model));
+
+        Design design = writeAndRead(new Settings(), designModel);
+
+        MeshModel read = (MeshModel) design.getEntities().getFirst();
+        assertEquals(90, read.getRotationX(), 0.0001);
+        assertEquals(RotaryAxis.B, read.getRotaryAxis());
+        assertEquals(25, read.getStockDiameter(), 0.0001);
+        assertEquals(IndexedSides.EIGHT, read.getIndexedSides());
+        assertEquals(9, read.getToolReach(), 0.0001);
+        assertEquals(MeshStrategy.INDEXED_FINISH, read.getStrategy());
+        assertEquals(model.getMesh().getTriangleCount(), read.getMesh().getTriangleCount());
+        assertEquals(-10, read.getPosition().getX(), 0.0001);
+        assertEquals(40, read.getPosition().getY(), 0.0001);
+        assertEquals(20, read.getSize().getWidth(), 0.0001);
+        assertEquals(4, read.getSize().getHeight(), 0.0001);
     }
 
     private Design writeAndRead(Settings settings, DesignModel designModel) {

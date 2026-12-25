@@ -19,12 +19,14 @@
 package com.willwinder.universalgcodesender.fx.component.designer.editor;
 
 import com.willwinder.ugs.designer.actions.ResizeAction;
+import com.willwinder.ugs.designer.actions.UndoActionList;
 import com.willwinder.ugs.designer.actions.UndoableAction;
 import com.willwinder.ugs.designer.entities.Anchor;
 import com.willwinder.ugs.designer.entities.Entity;
 import com.willwinder.ugs.designer.entities.EntityEvent;
 import com.willwinder.ugs.designer.entities.EventType;
 import com.willwinder.ugs.designer.entities.controls.ResizeUtils;
+import com.willwinder.ugs.designer.entities.cuttable.MeshModel;
 import com.willwinder.ugs.designer.entities.selection.SelectionManager;
 import com.willwinder.ugs.designer.model.Size;
 import com.willwinder.universalgcodesender.fx.component.visualizer.input.PointerEvent;
@@ -42,6 +44,9 @@ import java.util.List;
  * for uniform scaling. Sizes are in tenths of a millimeter and the dragged edges snap to the
  * grid lines, or a rotated item's size to whole grid steps.
  * <p>
+ * A 3D model resized uniformly has its depth scaled by the same factor, so it keeps its
+ * proportions in all three dimensions.
+ * <p>
  * A single selected item is resized along its own, possibly rotated, axes, the same frame its
  * handles are drawn on, so a rotated shape is stretched rather than skewed. Several selected
  * items are resized along the design's axes. The resize is applied live and, on release,
@@ -56,6 +61,8 @@ final class ResizeGesture implements Gesture {
     private Size currentSize;
     private Point2D originalPosition;
     private Point2D startDesign;
+    private List<ModelDepth> modelDepths;
+    private double depthScale = 1;
 
     // Only set while resizing a single item along its own axes
     private HandleSet.Frame frame;
@@ -84,6 +91,12 @@ final class ResizeGesture implements Gesture {
             originalPosition = selection.getPosition();
         }
         currentSize = originalSize;
+        modelDepths = selection.getSelection().stream()
+                .filter(MeshModel.class::isInstance)
+                .map(MeshModel.class::cast)
+                .map(ModelDepth::of)
+                .toList();
+        depthScale = 1;
     }
 
     @Override
@@ -105,6 +118,7 @@ final class ResizeGesture implements Gesture {
             ResizeUtils.performScaling(context.selection(), anchor, currentSize, newSize);
         }
         currentSize = newSize;
+        modelDepths.forEach(depth -> depth.scale(depthScale));
         context.state().setReadout("%.1f × %.1f".formatted(newSize.getWidth(), newSize.getHeight()), design);
         context.render();
     }
@@ -114,13 +128,13 @@ final class ResizeGesture implements Gesture {
         if (originalSize == null) {
             return;
         }
+        modelDepths.forEach(depth -> depth.scale(1));
+        UndoableAction action = null;
         if (frame != null) {
             restoreOriginalTransforms();
             entities.forEach(ResizeGesture::notifyResized);
             if (!currentSize.equals(originalSize)) {
-                TransformAction action = new TransformAction(entities, currentTransform);
-                action.redo();
-                context.undoManager().addAction(action);
+                action = new TransformAction(entities, currentTransform);
             }
         } else {
             SelectionManager selection = context.selection();
@@ -128,10 +142,15 @@ final class ResizeGesture implements Gesture {
             selection.setPosition(originalPosition);
             if (!currentSize.equals(originalSize)) {
                 List<Entity> selected = new ArrayList<>(selection.getSelection());
-                ResizeAction action = new ResizeAction(selected, anchor, originalSize, currentSize);
-                action.redo();
-                context.undoManager().addAction(action);
+                action = new ResizeAction(selected, anchor, originalSize, currentSize);
             }
+        }
+        if (action != null) {
+            if (!modelDepths.isEmpty() && depthScale != 1) {
+                action = new UndoActionList(List.of(action, new DepthAction(modelDepths, depthScale)));
+            }
+            action.redo();
+            context.undoManager().addAction(action);
         }
         originalSize = null;
         frame = null;
@@ -188,12 +207,25 @@ final class ResizeGesture implements Gesture {
         double relativeX = originalSize.getWidth() > 0 ? deltaX / originalSize.getWidth() : 0;
         double relativeY = originalSize.getHeight() > 0 ? deltaY / originalSize.getHeight() : 0;
         Point2D factor = scaleFactor(relativeX, relativeY);
-        if (event.isShiftDown() || isRatioLocked()) {
-            double uniform = isCorner() ? factor.getX() : (factor.getX() != 1 ? factor.getX() : factor.getY());
-            factor = new Point2D.Double(uniform, uniform);
+        boolean uniform = isCorner() || event.isShiftDown() || isRatioLocked();
+        if (uniform) {
+            double scale = isCorner() ? factor.getX() : (factor.getX() != 1 ? factor.getX() : factor.getY());
+            factor = new Point2D.Double(scale, scale);
         }
-        return new Size(scaleSide(originalSize.getWidth(), factor.getX()),
+        Size size = new Size(scaleSide(originalSize.getWidth(), factor.getX()),
                 scaleSide(originalSize.getHeight(), factor.getY()));
+        depthScale = uniform ? uniformScale(size) : 1;
+        return size;
+    }
+
+    /**
+     * How much a uniform resize scaled the selection, measured on its longer side so that the
+     * rounding of the sides to tenths of a millimeter has the least effect.
+     */
+    private double uniformScale(Size size) {
+        return originalSize.getWidth() >= originalSize.getHeight()
+                ? size.getWidth() / originalSize.getWidth()
+                : size.getHeight() / originalSize.getHeight();
     }
 
     /**
@@ -315,6 +347,38 @@ final class ResizeGesture implements Gesture {
 
     private static void notifyResized(Entity entity) {
         entity.notifyEvent(new EntityEvent(entity, EventType.RESIZED));
+    }
+
+    /**
+     * The depth of a 3D model before the resize, from its start depth to its target depth.
+     */
+    private record ModelDepth(MeshModel model, double depth) {
+        static ModelDepth of(MeshModel model) {
+            return new ModelDepth(model, model.getTargetDepth() - model.getStartDepth());
+        }
+
+        void scale(double factor) {
+            model.setTargetDepth(model.getStartDepth() + depth * factor);
+        }
+    }
+
+    /**
+     * Scales the depth of 3D models on redo and restores it on undo.
+     */
+    private record DepthAction(List<ModelDepth> depths, double factor) implements UndoableAction {
+        DepthAction {
+            depths = List.copyOf(depths);
+        }
+
+        @Override
+        public void redo() {
+            depths.forEach(depth -> depth.scale(factor));
+        }
+
+        @Override
+        public void undo() {
+            depths.forEach(depth -> depth.scale(1));
+        }
     }
 
     /**

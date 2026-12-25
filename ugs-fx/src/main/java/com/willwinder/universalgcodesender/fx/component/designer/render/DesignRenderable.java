@@ -24,6 +24,7 @@ import com.willwinder.ugs.designer.entities.EventType;
 import com.willwinder.ugs.designer.entities.cuttable.CutType;
 import com.willwinder.ugs.designer.entities.cuttable.Cuttable;
 import com.willwinder.ugs.designer.entities.cuttable.Direction;
+import com.willwinder.ugs.designer.entities.cuttable.MeshModel;
 import com.willwinder.ugs.designer.entities.cuttable.Raster;
 import com.willwinder.ugs.designer.entities.cuttable.ToolPathDirection;
 import com.willwinder.ugs.designer.entities.selection.SelectionListener;
@@ -133,6 +134,7 @@ public final class DesignRenderable implements Renderable {
     }
 
     private final Map<Entity, EntityMeshes> cache = new IdentityHashMap<>();
+    private final MeshModelPreview meshModelPreview = new MeshModelPreview();
     private final EntityListener designListener = event -> {
         if (DESIGN_CHANGE_EVENTS.contains(event.getType())) {
             WorkspaceManager.getInstance().markActiveWorkspaceDirty(true);
@@ -187,6 +189,7 @@ public final class DesignRenderable implements Renderable {
         settings.showDesignProperty().addListener(redrawListener);
         settings.colorDesignShapeOutlineProperty().addListener(redrawListener);
         settings.colorDesignShapeBackgroundProperty().addListener(redrawListener);
+        settings.colorDesignModelProperty().addListener(redrawListener);
         settings.colorDesignConstraintProperty().addListener(redrawListener);
         settings.colorDesignConstraintLabelProperty().addListener(redrawListener);
         settings.colorDesignConstraintHighlightProperty().addListener(redrawListener);
@@ -201,6 +204,7 @@ public final class DesignRenderable implements Renderable {
         settings.showDesignProperty().removeListener(redrawListener);
         settings.colorDesignShapeOutlineProperty().removeListener(redrawListener);
         settings.colorDesignShapeBackgroundProperty().removeListener(redrawListener);
+        settings.colorDesignModelProperty().removeListener(redrawListener);
         settings.colorDesignConstraintProperty().removeListener(redrawListener);
         settings.colorDesignConstraintLabelProperty().removeListener(redrawListener);
         settings.colorDesignConstraintHighlightProperty().removeListener(redrawListener);
@@ -221,6 +225,7 @@ public final class DesignRenderable implements Renderable {
         VisualizerSettings settings = VisualizerSettings.getInstance();
         float[] fillRgba = toRgba(Color.web(settings.colorDesignShapeBackgroundProperty().get()));
         float[] outlineRgba = toRgba(Color.web(settings.colorDesignShapeOutlineProperty().get()));
+        meshModelPreview.render(context);
 
         for (Entity entity : entities) {
             EntityMeshes meshes = cache.get(entity);
@@ -230,7 +235,8 @@ public final class DesignRenderable implements Renderable {
             AffineTransform transform = entity.getTransform();
             float[] fillModel = toModel(transform, FILL_Z);
             float[] outlineModel = toModel(transform, OUTLINE_Z);
-            if (meshes.fill() != null) {
+            // A 3D model is shown by its 3D preview, which a flat fill would cover
+            if (meshes.fill() != null && !(entity instanceof MeshModel)) {
                 context.drawTriangles(meshes.fill(), fillModel, fillRgba, false);
             }
             if (meshes.image() != null) {
@@ -295,6 +301,7 @@ public final class DesignRenderable implements Renderable {
             }
         }
         previous.values().forEach(meshes -> meshes.release(context));
+        meshModelPreview.refresh(context, entities);
         if (tabs != null) {
             context.release(tabs);
             tabs = null;
@@ -306,9 +313,13 @@ public final class DesignRenderable implements Renderable {
 
     /**
      * The image a raster shows: its ink mask, or the grey depth map when it is depth mapping.
-     * Rasters cache these, so the same instance comes back until the raster changes.
+     * Rasters cache these, so the same instance comes back until the raster changes. A 3D model
+     * shows no image, as it is drawn by its 3D preview instead of its depth map.
      */
     private static BufferedImage previewOf(Entity entity) {
+        if (entity instanceof MeshModel) {
+            return null;
+        }
         return entity instanceof Raster raster ? raster.getPreviewImage() : null;
     }
 
@@ -453,6 +464,9 @@ public final class DesignRenderable implements Renderable {
             if (tabs != null) {
                 scene.context().release(tabs);
             }
+            meshModelPreview.releaseAll(scene.context());
+        } else {
+            meshModelPreview.releaseAll(null);
         }
         cache.clear();
         tabs = null;

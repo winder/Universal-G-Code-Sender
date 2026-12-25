@@ -18,17 +18,12 @@
  */
 package com.willwinder.ugs.designer.io.stl;
 
-import com.willwinder.ugs.designer.entities.Entity;
-import com.willwinder.ugs.designer.entities.cuttable.CutType;
-import com.willwinder.ugs.designer.entities.cuttable.Raster;
+import com.willwinder.ugs.designer.entities.cuttable.MeshModel;
 import com.willwinder.ugs.designer.io.DesignReader;
 import com.willwinder.ugs.designer.io.DesignReaderException;
 import com.willwinder.ugs.designer.model.Design;
-import com.willwinder.ugs.designer.model.Size;
 
 import java.awt.EventQueue;
-import java.awt.geom.Rectangle2D;
-import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -37,23 +32,13 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Imports an STL mesh as a {@link Raster} holding a depth map of the model as seen from above. The
- * raster is sized to the footprint of the mesh and its target depth is set to the height of the
+ * Imports an STL mesh as a {@link MeshModel}, carved as a depth map of the model as seen from above.
+ * The model is sized to the footprint of the mesh and its target depth is set to the height of the
  * model, so carving it as a height map reproduces the mesh at its original scale.
  *
  * @author Joacim Breiler
  */
 public class StlReader implements DesignReader {
-
-    private final StlDepthMapRasterizer rasterizer;
-
-    public StlReader() {
-        this(new StlDepthMapRasterizer());
-    }
-
-    public StlReader(StlDepthMapRasterizer rasterizer) {
-        this.rasterizer = rasterizer;
-    }
 
     @Override
     public Optional<Design> read(File file) {
@@ -85,20 +70,7 @@ public class StlReader implements DesignReader {
         }
 
         Design design = new Design();
-        design.setEntities(List.of(createRaster(mesh)));
+        design.setEntities(List.of(new MeshModel(mesh)));
         return Optional.of(design);
-    }
-
-    private Entity createRaster(StlMesh mesh) {
-        BufferedImage depthMap = rasterizer.rasterize(mesh);
-
-        Raster raster = new Raster(depthMap);
-        raster.setName("Depth map");
-        raster.setCutType(CutType.HEIGHT_MAP);
-        raster.setTargetDepth(mesh.getHeight());
-
-        Rectangle2D.Double bounds = mesh.getBounds();
-        raster.setSize(new Size(bounds.width, bounds.height));
-        return raster;
     }
 }

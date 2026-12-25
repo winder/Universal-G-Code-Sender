@@ -4,8 +4,10 @@ import com.willwinder.ugs.designer.constraint.Axis;
 import com.willwinder.ugs.designer.constraint.DistanceConstraint;
 import com.willwinder.ugs.designer.constraint.ShapePoint;
 import com.willwinder.ugs.designer.constraint.ShapeSnapping;
+import com.willwinder.ugs.designer.io.stl.StlMesh;
 import com.willwinder.ugs.designer.entities.Anchor;
 import com.willwinder.ugs.designer.entities.Entity;
+import com.willwinder.ugs.designer.entities.cuttable.MeshModel;
 import com.willwinder.ugs.designer.entities.cuttable.Path;
 import com.willwinder.ugs.designer.entities.cuttable.Rectangle;
 import com.willwinder.ugs.designer.logic.Controller;
@@ -264,6 +266,45 @@ public class SelectToolTest {
     }
 
     @Test
+    public void drag_onACornerHandleOfA3DModelShouldScaleItsDepthByTheSameFactor() {
+        MeshModel model = boxModel();
+        HandleSet.Handle handle = tool.handles().stream()
+                .filter(h -> h.anchor() == Anchor.BOTTOM_LEFT)
+                .findFirst().orElseThrow();
+        Point2D start = handle.center();
+
+        tool.onPressed(press(start.getX(), start.getY()), start);
+        Point2D end = design(start.getX() + 10, start.getY());
+        tool.onDragged(drag(end.getX(), end.getY()), end);
+        tool.onReleased(release(end.getX(), end.getY()), end);
+
+        assertThat(model.getSize().getWidth()).isCloseTo(30, within(1e-6));
+        assertThat(model.getSize().getHeight()).isCloseTo(15, within(1e-6));
+        assertThat(model.getTargetDepth()).isCloseTo(7.5, within(1e-6));
+
+        controller.getUndoManager().undo();
+        assertThat(model.getSize().getWidth()).isCloseTo(20, within(1e-6));
+        assertThat(model.getTargetDepth()).isCloseTo(5, within(1e-6));
+    }
+
+    @Test
+    public void drag_onAnEdgeHandleOfA3DModelShouldKeepItsDepth() {
+        MeshModel model = boxModel();
+        HandleSet.Handle handle = tool.handles().stream()
+                .filter(h -> h.anchor() == Anchor.LEFT_CENTER)
+                .findFirst().orElseThrow();
+        Point2D start = handle.center();
+
+        tool.onPressed(press(start.getX(), start.getY()), start);
+        Point2D end = design(start.getX() + 10, start.getY());
+        tool.onDragged(drag(end.getX(), end.getY()), end);
+        tool.onReleased(release(end.getX(), end.getY()), end);
+
+        assertThat(model.getSize().getWidth()).isCloseTo(30, within(1e-6));
+        assertThat(model.getTargetDepth()).isCloseTo(5, within(1e-6));
+    }
+
+    @Test
     public void doubleClick_onAResizeHandleOverAPathShouldResizeInsteadOfEditingNodes() {
         Path path = new Path();
         path.moveTo(50, 50);
@@ -323,6 +364,23 @@ public class SelectToolTest {
         for (int i = 0; i < 4; i++) {
             assertThat(undone.get(i).distance(cornersBefore.get(i))).isLessThan(1e-6);
         }
+    }
+
+    /**
+     * A selected 3D model of a 20 × 10 × 5 box placed at (50, 50), clear of the rectangle.
+     */
+    private MeshModel boxModel() {
+        float[] top = {0, 0, 5, 20, 0, 5, 20, 10, 5, 0, 0, 5, 20, 10, 5, 0, 10, 5};
+        float[] bottom = {0, 0, 0, 20, 10, 0, 20, 0, 0, 0, 0, 0, 0, 10, 0, 20, 10, 0};
+        float[] coordinates = new float[top.length + bottom.length];
+        System.arraycopy(top, 0, coordinates, 0, top.length);
+        System.arraycopy(bottom, 0, coordinates, top.length, bottom.length);
+        MeshModel model = new MeshModel(new StlMesh(coordinates));
+        model.setPosition(new Point2D.Double(50, 50));
+        controller.getModel().insertEntity(model);
+        controller.getSelectionManager().setSelection(List.of(model));
+        controller.getUndoManager().clear();
+        return model;
     }
 
     /**

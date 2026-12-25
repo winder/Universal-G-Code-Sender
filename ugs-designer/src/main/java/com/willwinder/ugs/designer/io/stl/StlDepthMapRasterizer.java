@@ -100,6 +100,46 @@ public class StlDepthMapRasterizer {
         return depthBuffer;
     }
 
+    /**
+     * Samples the highest surface of a triangle soup, seen from above, on a regular grid. The cell
+     * in column {@code i} and row {@code j} is sampled at its center,
+     * {@code (originX + (i + 0.5) * cellSize, originY + (j + 0.5) * cellSize)}, so rows run along
+     * positive Y. Cells the triangles do not cover are left at {@link Float#NEGATIVE_INFINITY}.
+     *
+     * @param coordinates the triangles, nine floats each as in {@link StlMesh#getCoordinates()}
+     * @param originX     the X coordinate of the left edge of the grid
+     * @param originY     the Y coordinate of the bottom edge of the grid
+     * @param cellSize    the width and height of a cell
+     * @param width       the number of columns
+     * @param height      the number of rows
+     * @return the heights in row-major order
+     */
+    public static float[] sampleHeights(float[] coordinates, double originX, double originY, double cellSize, int width, int height) {
+        float[] heights = new float[width * height];
+        Arrays.fill(heights, Float.NEGATIVE_INFINITY);
+        double maxX = originX + width * cellSize;
+        double maxY = originY + height * cellSize;
+
+        for (int i = 0; i < coordinates.length; i += StlMesh.COORDINATES_PER_TRIANGLE) {
+            float ax = coordinates[i];
+            float ay = coordinates[i + 1];
+            float bx = coordinates[i + 3];
+            float by = coordinates[i + 4];
+            float cx = coordinates[i + 6];
+            float cy = coordinates[i + 7];
+            if (Math.max(ay, Math.max(by, cy)) < originY || Math.min(ay, Math.min(by, cy)) > maxY
+                    || Math.max(ax, Math.max(bx, cx)) < originX || Math.min(ax, Math.min(bx, cx)) > maxX) {
+                continue;
+            }
+
+            rasterizeTriangle(heights, width, height,
+                    (ax - originX) / cellSize - 0.5, (ay - originY) / cellSize - 0.5, coordinates[i + 2],
+                    (bx - originX) / cellSize - 0.5, (by - originY) / cellSize - 0.5, coordinates[i + 5],
+                    (cx - originX) / cellSize - 0.5, (cy - originY) / cellSize - 0.5, coordinates[i + 8]);
+        }
+        return heights;
+    }
+
     private static void rasterizeTriangle(float[] depthBuffer, int width, int height,
                                           double x0, double y0, float z0,
                                           double x1, double y1, float z1,

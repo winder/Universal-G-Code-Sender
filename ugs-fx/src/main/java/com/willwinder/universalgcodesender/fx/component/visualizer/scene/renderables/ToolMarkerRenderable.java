@@ -38,7 +38,10 @@ import javafx.beans.InvalidationListener;
 import javafx.beans.value.ChangeListener;
 
 /**
- * A cone with its tip at the current work position, animated between status reports.
+ * A cone with its tip at the current work position, animated between status reports. With rotary
+ * axes the cone is turned with the stock the same way as the toolpath is, see
+ * {@link com.willwinder.universalgcodesender.model.Position#getCartesian()}, so that it stays on
+ * the toolpath and points at the rotary axis.
  */
 public final class ToolMarkerRenderable implements Renderable {
     private static final double RADIUS = 4;
@@ -70,6 +73,8 @@ public final class ToolMarkerRenderable implements Renderable {
         positionAnimator.posXProperty().addListener(positionListener);
         positionAnimator.posYProperty().addListener(positionListener);
         positionAnimator.posZProperty().addListener(positionListener);
+        positionAnimator.posAProperty().addListener(positionListener);
+        positionAnimator.posBProperty().addListener(positionListener);
         VisualizerSettings.getInstance().showToolProperty().addListener(visibilityListener);
         BackendAPI backend = LookupService.lookup(BackendAPI.class);
         backend.addUGSEventListener(eventListener);
@@ -85,6 +90,8 @@ public final class ToolMarkerRenderable implements Renderable {
         positionAnimator.posXProperty().removeListener(positionListener);
         positionAnimator.posYProperty().removeListener(positionListener);
         positionAnimator.posZProperty().removeListener(positionListener);
+        positionAnimator.posAProperty().removeListener(positionListener);
+        positionAnimator.posBProperty().removeListener(positionListener);
         if (mesh != null) {
             scene.context().release(mesh);
             mesh = null;
@@ -94,11 +101,18 @@ public final class ToolMarkerRenderable implements Renderable {
 
     @Override
     public void render(RenderContext context) {
-        float[] model = Mat4.translation(
-                positionAnimator.posXProperty().get(),
-                positionAnimator.posYProperty().get(),
-                positionAnimator.posZProperty().get());
-        context.drawTriangles(mesh, model, COLOR, true);
+        context.drawTriangles(mesh, modelMatrix(positionAnimator.posXProperty().get(), positionAnimator.posYProperty().get(),
+                positionAnimator.posZProperty().get(), positionAnimator.posAProperty().get(),
+                positionAnimator.posBProperty().get()), COLOR, true);
+    }
+
+    /**
+     * Places the cone at the position in the frame of the stock: the stock is turned back by the
+     * A rotation around X and then by the B rotation around Y.
+     */
+    static float[] modelMatrix(double x, double y, double z, double a, double b) {
+        return Mat4.multiply(Mat4.rotationY(Math.toRadians(-b)),
+                Mat4.multiply(Mat4.rotationX(Math.toRadians(-a)), Mat4.translation(x, y, z)));
     }
 
     private void onEvent(UGSEvent event) {

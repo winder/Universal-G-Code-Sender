@@ -17,6 +17,8 @@
 package com.willwinder.ugs.designer.io.gcode;
 
 import com.willwinder.ugs.designer.entities.cuttable.Cuttable;
+import com.willwinder.ugs.designer.entities.cuttable.MeshModel;
+import com.willwinder.ugs.designer.entities.cuttable.MeshStrategy;
 import com.willwinder.ugs.designer.io.gcode.path.GcodePath;
 import com.willwinder.ugs.designer.io.gcode.path.Segment;
 import com.willwinder.ugs.designer.io.gcode.toolpaths.DrillCenterToolPath;
@@ -28,6 +30,8 @@ import com.willwinder.ugs.designer.io.gcode.toolpaths.OutlineToolPath;
 import com.willwinder.ugs.designer.io.gcode.toolpaths.PlotterFillToolPath;
 import com.willwinder.ugs.designer.io.gcode.toolpaths.PlotterToolPath;
 import com.willwinder.ugs.designer.io.gcode.toolpaths.PocketToolPath;
+import com.willwinder.ugs.designer.io.gcode.toolpaths.RotaryHeightMapToolPath;
+import com.willwinder.ugs.designer.io.gcode.toolpaths.RotaryIndexedToolPath;
 import com.willwinder.ugs.designer.io.gcode.toolpaths.SurfaceToolPath;
 import com.willwinder.ugs.designer.io.gcode.toolpaths.ToolPathStats;
 import com.willwinder.ugs.designer.io.gcode.toolpaths.ToolPathUtils;
@@ -146,6 +150,14 @@ public class SimpleGcodeRouter {
                         plotterFillToolPath.appendGcodePath(gcodePath, settings);
                         break;
                     case HEIGHT_MAP:
+                        if (cuttable instanceof MeshModel meshModel && meshModel.isRotary()) {
+                            if (meshModel.getStrategy() == MeshStrategy.INDEXED_FINISH) {
+                                new RotaryIndexedToolPath(settings, cuttable).appendGcodePath(gcodePath, settings);
+                            } else {
+                                new RotaryHeightMapToolPath(settings, cuttable).appendGcodePath(gcodePath, settings);
+                            }
+                            break;
+                        }
                         HeightMapToolPath heightMapToolPath = new HeightMapToolPath(settings, cuttable);
                         heightMapToolPath.setStartDepth(cuttable.getStartDepth());
                         heightMapToolPath.setTargetDepth(cuttable.getTargetDepth());

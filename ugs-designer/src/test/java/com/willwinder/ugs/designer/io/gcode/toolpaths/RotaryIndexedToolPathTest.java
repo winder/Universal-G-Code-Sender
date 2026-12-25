@@ -1,0 +1,206 @@
+/*
+    Copyright 2026 Joacim Breiler
+
+    This file is part of Universal Gcode Sender (UGS).
+
+    UGS is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    UGS is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with UGS.  If not, see <http://www.gnu.org/licenses/>.
+ */
+package com.willwinder.ugs.designer.io.gcode.toolpaths;
+
+import com.willwinder.ugs.designer.entities.cuttable.IndexedSides;
+import com.willwinder.ugs.designer.entities.cuttable.MeshModel;
+import com.willwinder.ugs.designer.entities.cuttable.MeshStrategy;
+import com.willwinder.ugs.designer.entities.cuttable.RotaryAxis;
+import com.willwinder.ugs.designer.io.gcode.path.Segment;
+import com.willwinder.ugs.designer.io.gcode.path.SegmentType;
+import com.willwinder.ugs.designer.io.stl.StlMesh;
+import com.willwinder.ugs.designer.io.stl.StlTestFiles;
+import com.willwinder.ugs.designer.model.Settings;
+import com.willwinder.universalgcodesender.model.Axis;
+import org.junit.Test;
+
+import java.awt.geom.Point2D;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+public class RotaryIndexedToolPathTest {
+    private static final double STOCK_RADIUS = 15;
+    private static final double TOOL_RADIUS = 1;
+    private static final double TOLERANCE = 0.05;
+
+    private static Settings createSettings() {
+        Settings settings = new Settings();
+        settings.setMaxSpindleSpeed(10000);
+        settings.setToolDiameter(2 * TOOL_RADIUS);
+        settings.setToolStepOver(0.5);
+        settings.setDepthPerPass(2);
+        settings.setSafeHeight(5);
+        return settings;
+    }
+
+    /**
+     * Two 20 long blocks on either side of the rotary axis, with a gap between them that a tool
+     * pointing at the rotary axis cannot carve the sides of. Centered on the rotary axis they lie
+     * from -10 to -4 and from 7 to 10 across it.
+     */
+    private static MeshModel createBlocks(RotaryAxis rotaryAxis) {
+        float[] first;
+        float[] second;
+        if (rotaryAxis == RotaryAxis.A) {
+            first = StlTestFiles.box(0, -12, -3, 20, -6, 3);
+            second = StlTestFiles.box(0, 5, -3, 20, 8, 3);
+        } else {
+            // Across the B axis is along negative X
+            first = StlTestFiles.box(6, 0, -3, 12, 20, 3);
+            second = StlTestFiles.box(-8, 0, -3, -5, 20, 3);
+        }
+        float[] coordinates = new float[first.length + second.length];
+        System.arraycopy(first, 0, coordinates, 0, first.length);
+        System.arraycopy(second, 0, coordinates, first.length, second.length);
+
+        MeshModel model = new MeshModel(new StlMesh(coordinates));
+        model.setPosition(new Point2D.Double(0, 0));
+        model.setRotaryAxis(rotaryAxis);
+        model.setStockDiameter(2 * STOCK_RADIUS);
+        model.setStrategy(MeshStrategy.INDEXED_FINISH);
+        model.setIndexedSides(IndexedSides.FOUR);
+        return model;
+    }
+
+    /**
+     * The tool tip of each cut as the angle of the stock, the position along and across the rotary
+     * axis and the height.
+     */
+    private static List<double[]> cuts(List<Segment> segments, RotaryAxis rotaryAxis) {
+        List<double[]> cuts = new ArrayList<>();
+        double x = 0;
+        double y = 0;
+        double z = 0;
+        double angle = 0;
+        Axis angleAxis = rotaryAxis == RotaryAxis.A ? Axis.A : Axis.B;
+        for (Segment segment : segments) {
+            if (segment.point == null) {
+                continue;
+            }
+            x = segment.point.hasX() ? segment.point.getX() : x;
+            y = segment.point.hasY() ? segment.point.getY() : y;
+            z = segment.point.hasZ() ? segment.point.getZ() : z;
+            angle = segment.point.hasAxis(angleAxis) ? segment.point.getAxis(angleAxis) : angle;
+            if (segment.type == SegmentType.LINE || segment.type == SegmentType.POINT) {
+                double along = rotaryAxis == RotaryAxis.A ? x : y;
+                double across = rotaryAxis == RotaryAxis.A ? y : -x;
+                cuts.add(new double[]{angle, along, across, z});
+            }
+        }
+        return cuts;
+    }
+
+    /**
+     * Whether the center of the tool, from its tip up out of the stock, passes through the blocks,
+     * with the stock turned back to where the model is placed.
+     */
+    private static boolean cutsIntoBlocks(double[] cut) {
+        double radians = Math.toRadians(cut[0]);
+        for (double height = cut[3]; height < STOCK_RADIUS; height += 0.25) {
+            double across = cut[2] * Math.cos(radians) + height * Math.sin(radians);
+            double modelHeight = -cut[2] * Math.sin(radians) + height * Math.cos(radians);
+            boolean insideAcross = (across > -10 + TOLERANCE && across < -4 - TOLERANCE)
+                    || (across > 7 + TOLERANCE && across < 10 - TOLERANCE);
+            if (cut[1] > TOLERANCE && cut[1] < 20 - TOLERANCE && insideAcross && Math.abs(modelHeight) < 3 - TOLERANCE) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Test
+    public void appendGcodePath_shouldCarveFromEachSide() {
+        MeshModel model = createBlocks(RotaryAxis.A);
+
+        List<Segment> segments = new RotaryIndexedToolPath(createSettings(), model).toGcodePath().getSegments();
+
+        Set<Double> angles = new TreeSet<>();
+        cuts(segments, RotaryAxis.A).forEach(cut -> angles.add(cut[0]));
+        assertEquals(Set.of(0d, 90d, 180d, 270d), angles);
+    }
+
+    @Test
+    public void appendGcodePath_shouldCarveFromOppositeSidesWithTwoSides() {
+        MeshModel model = createBlocks(RotaryAxis.A);
+        model.setIndexedSides(IndexedSides.TWO);
+
+        List<Segment> segments = new RotaryIndexedToolPath(createSettings(), model).toGcodePath().getSegments();
+
+        Set<Double> angles = new TreeSet<>();
+        cuts(segments, RotaryAxis.A).forEach(cut -> angles.add(cut[0]));
+        assertEquals(Set.of(0d, 180d), angles);
+        assertFalse("The tool should never cut into the blocks", cuts(segments, RotaryAxis.A).stream().anyMatch(RotaryIndexedToolPathTest::cutsIntoBlocks));
+    }
+
+    @Test
+    public void appendGcodePath_shouldReachBetweenTheBlocksWithoutCuttingIntoThem() {
+        MeshModel model = createBlocks(RotaryAxis.A);
+        model.setToolReach(2 * STOCK_RADIUS);
+
+        List<Segment> segments = new RotaryIndexedToolPath(createSettings(), model).toGcodePath().getSegments();
+
+        List<double[]> cuts = cuts(segments, RotaryAxis.A);
+        assertFalse("The tool should never cut into the blocks", cuts.stream().anyMatch(RotaryIndexedToolPathTest::cutsIntoBlocks));
+        assertTrue("The tool should go down beside the inner sides of the blocks",
+                cuts.stream().anyMatch(cut -> cut[0] == 0 && cut[3] < 1 && Math.abs(cut[2] - (7 - TOOL_RADIUS)) < 0.5));
+    }
+
+    @Test
+    public void appendGcodePath_shouldNeverGoBelowTheCenterOfTheStock() {
+        MeshModel model = createBlocks(RotaryAxis.A);
+        model.setToolReach(2 * STOCK_RADIUS);
+
+        List<Segment> segments = new RotaryIndexedToolPath(createSettings(), model).toGcodePath().getSegments();
+
+        assertEquals(0, cuts(segments, RotaryAxis.A).stream().mapToDouble(cut -> cut[3]).min().orElseThrow(), 1e-9);
+    }
+
+    @Test
+    public void appendGcodePath_shouldNotCutDeeperThanTheToolReach() {
+        MeshModel model = createBlocks(RotaryAxis.A);
+        model.setToolReach(4);
+
+        List<Segment> segments = new RotaryIndexedToolPath(createSettings(), model).toGcodePath().getSegments();
+
+        assertTrue(cuts(segments, RotaryAxis.A).stream().allMatch(cut -> {
+            double nearest = Math.max(0, Math.abs(cut[2]) - TOOL_RADIUS);
+            double stockTop = Math.sqrt(Math.max(0, STOCK_RADIUS * STOCK_RADIUS - nearest * nearest));
+            return cut[3] >= stockTop - 4 - 1e-6;
+        }));
+    }
+
+    @Test
+    public void appendGcodePath_shouldMoveAcrossTheBAxisAlongX() {
+        MeshModel model = createBlocks(RotaryAxis.B);
+        model.setToolReach(2 * STOCK_RADIUS);
+
+        List<Segment> segments = new RotaryIndexedToolPath(createSettings(), model).toGcodePath().getSegments();
+
+        List<double[]> cuts = cuts(segments, RotaryAxis.B);
+        assertFalse(segments.stream().anyMatch(s -> s.point != null && s.point.hasAxis(Axis.A)));
+        assertFalse("The tool should never cut into the blocks", cuts.stream().anyMatch(RotaryIndexedToolPathTest::cutsIntoBlocks));
+        assertTrue(cuts.stream().anyMatch(cut -> cut[0] == 0 && cut[3] < 1));
+    }
+}

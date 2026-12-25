@@ -21,6 +21,9 @@ package com.willwinder.universalgcodesender.fx.component.designer.render;
 import com.willwinder.ugs.designer.constraint.ConstraintManager;
 import com.willwinder.ugs.designer.constraint.ConstraintPlacement;
 import com.willwinder.ugs.designer.constraint.DimensionLine;
+import com.willwinder.ugs.designer.entities.cuttable.MeshModel;
+import com.willwinder.ugs.designer.entities.selection.SelectionManager;
+import com.willwinder.ugs.designer.io.stl.StlMesh;
 import com.willwinder.ugs.designer.logic.Tool;
 import com.willwinder.universalgcodesender.fx.component.designer.editor.DesignEditor;
 import com.willwinder.universalgcodesender.fx.component.designer.editor.DimensionStyle;
@@ -46,6 +49,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Draws what the editor tools need on top of the design: the selection frame, the resize and
@@ -101,7 +105,10 @@ public final class HandlesRenderable implements Renderable {
                 addDimension(dimensionLines, context, state.previewDimension(), DimensionStyle.color(true));
             }
             if (editor.currentToolType() == Tool.SELECT || editor.currentToolType() == Tool.VERTEX) {
-                addFrame(frameLines, HandleSet.frame(controller.getSelectionManager()));
+                SelectionManager selection = controller.getSelectionManager();
+                List<Point2D> frame = HandleSet.frame(selection);
+                addFrame(frameLines, frame);
+                modelOf(selection).ifPresent(model -> addDepthBox(frameLines, frame, model));
             }
         });
         for (HandleSet.Handle handle : editor.handles()) {
@@ -169,6 +176,33 @@ public final class HandlesRenderable implements Renderable {
             Point2D a = corners.get(i);
             Point2D b = corners.get((i + 1) % corners.size());
             builder.add(a.getX(), a.getY(), 0, b.getX(), b.getY(), 0, FRAME_COLOR);
+        }
+    }
+
+    /**
+     * The single selected 3D model whose depth is drawn as a box.
+     */
+    private static Optional<MeshModel> modelOf(SelectionManager selection) {
+        if (selection.getChildren().size() == 1 && selection.getChildren().getFirst() instanceof MeshModel model) {
+            return Optional.of(model);
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Extends the frame into a box reaching from the top to the bottom of the model as it is
+     * drawn, below the design for a model carved from above, around the axis for a rotary one.
+     */
+    private static void addDepthBox(LineMeshBuilder builder, List<Point2D> corners, MeshModel model) {
+        StlMesh placed = model.getPlacedMesh();
+        double top = placed.getMaxZ();
+        double bottom = placed.getMinZ();
+        for (int i = 0; i < corners.size(); i++) {
+            Point2D a = corners.get(i);
+            Point2D b = corners.get((i + 1) % corners.size());
+            builder.add(a.getX(), a.getY(), top, b.getX(), b.getY(), top, FRAME_COLOR);
+            builder.add(a.getX(), a.getY(), bottom, b.getX(), b.getY(), bottom, FRAME_COLOR);
+            builder.add(a.getX(), a.getY(), top, a.getX(), a.getY(), bottom, FRAME_COLOR);
         }
     }
 

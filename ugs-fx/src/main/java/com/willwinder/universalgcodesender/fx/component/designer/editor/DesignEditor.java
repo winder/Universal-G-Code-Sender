@@ -379,6 +379,9 @@ public final class DesignEditor implements InputHandler, OverlayPainter {
     }
 
     private Optional<Point2D> toDesign(PointerEvent event) {
+        if (toolContext != null) {
+            toolContext.hitTester().setPointerRay(event.ray());
+        }
         return event.workPlanePoint().map(point -> new Point2D.Double(point.getX(), point.getY()));
     }
 

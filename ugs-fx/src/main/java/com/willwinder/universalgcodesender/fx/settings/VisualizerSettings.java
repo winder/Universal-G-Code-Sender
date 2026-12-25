@@ -53,6 +53,7 @@ public class VisualizerSettings {
     private static final String COLOR_DESIGN_CONSTRAINT = "color.design.constraint";
     private static final String COLOR_DESIGN_CONSTRAINT_LABEL = "color.design.constraintLabel";
     private static final String COLOR_DESIGN_CONSTRAINT_HIGHLIGHT = "color.design.constraintHighlight";
+    private static final String COLOR_DESIGN_MODEL = "color.design.model";
 
     private static final String MOUSE_INVERT_ZOOM = "mouse.invertZoom";
     private static final String MOUSE_INVERT_ROTATION = "mouse.invertRotation";
@@ -119,6 +120,7 @@ public class VisualizerSettings {
     private final StringProperty colorDesignConstraint = new SimpleStringProperty(loadString(COLOR_DESIGN_CONSTRAINT, "#B31A1AFF"));
     private final StringProperty colorDesignConstraintLabel = new SimpleStringProperty(loadString(COLOR_DESIGN_CONSTRAINT_LABEL, "#990000FF"));
     private final StringProperty colorDesignConstraintHighlight = new SimpleStringProperty(loadString(COLOR_DESIGN_CONSTRAINT_HIGHLIGHT, "#2F62B8FF"));
+    private final StringProperty colorDesignModel = new SimpleStringProperty(loadString(COLOR_DESIGN_MODEL, "#CCAD85FF"));
 
     private final BooleanProperty invertZoom = new SimpleBooleanProperty(loadBoolean(MOUSE_INVERT_ZOOM, false));
     private final BooleanProperty invertRotation = new SimpleBooleanProperty(loadBoolean(MOUSE_INVERT_ROTATION, false));
@@ -171,6 +173,7 @@ public class VisualizerSettings {
         colorDesignConstraint.addListener((_, _, newVal) -> saveString(COLOR_DESIGN_CONSTRAINT, newVal));
         colorDesignConstraintLabel.addListener((_, _, newVal) -> saveString(COLOR_DESIGN_CONSTRAINT_LABEL, newVal));
         colorDesignConstraintHighlight.addListener((_, _, newVal) -> saveString(COLOR_DESIGN_CONSTRAINT_HIGHLIGHT, newVal));
+        colorDesignModel.addListener((_, _, newVal) -> saveString(COLOR_DESIGN_MODEL, newVal));
 
         invertZoom.addListener((obs, oldVal, newVal) -> saveBoolean(MOUSE_INVERT_ZOOM, newVal));
         invertRotation.addListener((obs, oldVal, newVal) -> saveBoolean(MOUSE_INVERT_ROTATION, newVal));
@@ -297,6 +300,14 @@ public class VisualizerSettings {
      */
     public StringProperty colorDesignConstraintHighlightProperty() {
         return colorDesignConstraintHighlight;
+    }
+
+    /**
+     * The color of imported 3D models in the design. It is translucent by default so the toolpath
+     * behind and below a model can be seen through it.
+     */
+    public StringProperty colorDesignModelProperty() {
+        return colorDesignModel;
     }
 
     public StringProperty machineModelProperty() {
