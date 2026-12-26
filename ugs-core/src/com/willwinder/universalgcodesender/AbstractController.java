@@ -600,6 +600,14 @@ public abstract class AbstractController implements ICommunicatorListener, ICont
         this.setCurrentState(COMM_IDLE);
     }
 
+    /**
+     * Forgets the commands that are still waiting for a response, to be used when the controller has been
+     * restarted and will never respond to them.
+     */
+    protected void clearActiveCommands() {
+        this.activeCommands.clear();
+    }
+
     // Reset send queue and idx's.
     private void flushSendQueues() {
         numCommands.set(0);
