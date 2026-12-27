@@ -175,7 +175,7 @@ public class UgsDesignWriter implements DesignWriter {
         entity.setStockDiameter(meshModel.getStockDiameter());
         entity.setRoughing(meshModel.isRoughing());
         entity.setStrategy(meshModel.getStrategy());
-        entity.setIndexedSides(meshModel.getIndexedSides(), meshModel.getToolReach());
+        entity.setIndexedSides(meshModel.getIndexedSides());
         return entity;
     }
 

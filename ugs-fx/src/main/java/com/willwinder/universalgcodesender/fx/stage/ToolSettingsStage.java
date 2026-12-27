@@ -25,6 +25,7 @@ import com.willwinder.ugs.designer.model.PenMode;
 import com.willwinder.ugs.designer.model.toollibrary.EndmillShape;
 import com.willwinder.ugs.designer.model.toollibrary.ToolDefinition;
 import com.willwinder.universalgcodesender.fx.component.toollibrary.EndmillShapeComboBox;
+import com.willwinder.universalgcodesender.fx.component.toollibrary.StepOver;
 import com.willwinder.universalgcodesender.fx.component.toollibrary.ToolShapeIcons;
 import com.willwinder.ugs.designer.model.Settings;
 import com.willwinder.universalgcodesender.fx.component.BorderedTitledPane;
@@ -83,6 +84,7 @@ public class ToolSettingsStage extends Stage {
     private final UnitTextField feedSpeed;
     private final UnitTextField plungeSpeed;
     private final UnitTextField depthPerPass;
+    private final UnitTextField toolReach;
     private final UnitTextField safeHeight;
     private final UnitTextField tabHeight;
     private final UnitTextField tabLength;
@@ -118,11 +120,12 @@ public class ToolSettingsStage extends Stage {
         toolShape.setValue(settings.getToolShape());
         useToolChanges.selectedProperty().set(settings.getUseToolChanges());
         toolDiameter = numericField(Unit.MM, settings.getToolDiameter());
-        stepOver = numericField(Unit.PERCENT, settings.getToolStepOver());
+        stepOver = numericField(Unit.PERCENT, StepOver.toPercent(settings.getToolStepOver()));
         vBitAngle = numericField(Unit.DEGREE, settings.getVBitAngle());
         feedSpeed = numericField(Unit.MM_PER_MINUTE, settings.getFeedSpeed());
         plungeSpeed = numericField(Unit.MM_PER_MINUTE, settings.getPlungeSpeed());
         depthPerPass = numericField(Unit.MM, settings.getDepthPerPass());
+        toolReach = numericField(Unit.MM, settings.getToolReach());
         safeHeight = numericField(Unit.MM, settings.getSafeHeight());
         tabHeight = numericField(Unit.MM, settings.getTabHeight());
         tabLength = numericField(Unit.MM, settings.getTabLength());
@@ -192,6 +195,7 @@ public class ToolSettingsStage extends Stage {
                         new SettingsRow("Feed speed", feedSpeed),
                         new SettingsRow("Plunge speed", plungeSpeed),
                         new SettingsRow("Depth per pass", depthPerPass),
+                        new SettingsRow("Tool reach", "How far the tool sticks out below its holder, which limits how deep an indexed finish on a rotary axis may cut. 0 means not known.", toolReach),
                         new SettingsRow("Tool step over", stepOver),
                         new Separator(),
                         new SettingsRow("Detect max spindle speed", detectMaxSpindleSpeed),
@@ -247,7 +251,7 @@ public class ToolSettingsStage extends Stage {
         settings.applySettings(controller.getSettings());
         settings.setToolDiameter(toolDiameter.getValue());
         settings.setToolShape(toolShape.getSelectedShape());
-        settings.setToolStepOver(stepOver.getValue());
+        settings.setToolStepOver(StepOver.toFraction(stepOver.getValue()));
         settings.setVBitAngle(vBitAngle.getValue());
         settings.setUseToolChanges(useToolChanges.selectedProperty().get());
         if (librarySnapshot != null) {
@@ -262,6 +266,7 @@ public class ToolSettingsStage extends Stage {
         settings.setFeedSpeed((int) Math.round(feedSpeed.getValue()));
         settings.setPlungeSpeed((int) Math.round(plungeSpeed.getValue()));
         settings.setDepthPerPass(depthPerPass.getValue());
+        settings.setToolReach(toolReach.getValue());
         settings.setSafeHeight(safeHeight.getValue());
         settings.setTabHeight(tabHeight.getValue());
         settings.setTabLength(tabLength.getValue());
@@ -331,7 +336,8 @@ public class ToolSettingsStage extends Stage {
             feedSpeed.setValue(tool.getFeedSpeed());
             plungeSpeed.setValue(tool.getPlungeSpeed());
             depthPerPass.setValue(tool.getDepthPerPass());
-            stepOver.setValue(tool.getStepOverPercent());
+            toolReach.setValue(tool.getToolReach());
+            stepOver.setValue(StepOver.toPercent(tool.getStepOverPercent()));
             maxSpindleSpeed.setValue(tool.getMaxSpindleSpeed());
             spindleDirection.setValue(tool.getSpindleDirection());
         }
@@ -355,11 +361,12 @@ public class ToolSettingsStage extends Stage {
      */
     private void installDeviationHighlighting() {
         highlightDeviation(toolDiameter, () -> librarySnapshot == null ? null : librarySnapshot.getDiameterInMm());
-        highlightDeviation(stepOver, () -> librarySnapshot == null ? null : librarySnapshot.getStepOverPercent());
+        highlightDeviation(stepOver, () -> librarySnapshot == null ? null : StepOver.toPercent(librarySnapshot.getStepOverPercent()));
         highlightDeviation(vBitAngle, () -> librarySnapshot == null ? null : librarySnapshot.getVBitAngleDegrees());
         highlightDeviation(feedSpeed, () -> librarySnapshot == null ? null : (double) librarySnapshot.getFeedSpeed());
         highlightDeviation(plungeSpeed, () -> librarySnapshot == null ? null : (double) librarySnapshot.getPlungeSpeed());
         highlightDeviation(depthPerPass, () -> librarySnapshot == null ? null : librarySnapshot.getDepthPerPass());
+        highlightDeviation(toolReach, () -> librarySnapshot == null ? null : librarySnapshot.getToolReach());
         highlightDeviation(maxSpindleSpeed, () -> librarySnapshot == null ? null : (double) librarySnapshot.getMaxSpindleSpeed());
         highlightDeviation(toolShape, () -> librarySnapshot == null ? null : librarySnapshot.getShape());
         highlightDeviation(spindleDirection, () -> librarySnapshot == null ? null : librarySnapshot.getSpindleDirection());

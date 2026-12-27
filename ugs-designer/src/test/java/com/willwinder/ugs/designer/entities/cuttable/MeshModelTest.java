@@ -139,27 +139,14 @@ public class MeshModelTest {
     }
 
     @Test
-    public void setStrategy_shouldLetTheToolReachTheRotaryAxisWithAnIndexedFinish() {
+    public void setStrategy_shouldOfferTheIndexedSidesWithAnIndexedFinish() {
         MeshModel model = createBox();
         model.setRotaryAxis(RotaryAxis.A);
         model.setStockDiameter(30);
 
         model.setStrategy(MeshStrategy.INDEXED_FINISH);
 
-        assertEquals(15, model.getToolReach(), 0.0001);
         assertTrue(model.getSettings().contains(EntitySetting.ROTARY_INDEXED_SIDES));
-        assertTrue(model.getSettings().contains(EntitySetting.ROTARY_TOOL_REACH));
-    }
-
-    @Test
-    public void setStrategy_shouldKeepAToolReachThatIsAlreadySet() {
-        MeshModel model = createBox();
-        model.setRotaryAxis(RotaryAxis.A);
-        model.setToolReach(8);
-
-        model.setStrategy(MeshStrategy.INDEXED_FINISH);
-
-        assertEquals(8, model.getToolReach(), 0.0001);
     }
 
     @Test

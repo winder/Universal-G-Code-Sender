@@ -71,6 +71,7 @@ public class ToolSettingsPanel extends JPanel {
     private TextFieldWithUnit feedSpeed;
     private TextFieldWithUnit plungeSpeed;
     private TextFieldWithUnit depthPerPass;
+    private TextFieldWithUnit toolReach;
     private TextFieldWithUnit stepOver;
     private JLabel vBitAngleLabel;
     private TextFieldWithUnit vBitAngle;
@@ -177,6 +178,11 @@ public class ToolSettingsPanel extends JPanel {
         add(new JLabel("Depth per pass"));
         depthPerPass = new TextFieldWithUnit(Unit.MM, 2, controller.getSettings().getDepthPerPass());
         add(depthPerPass, TOOL_FIELD_CONSTRAINT);
+
+        add(new JLabel("Tool reach"));
+        toolReach = new TextFieldWithUnit(Unit.MM, 2, controller.getSettings().getToolReach());
+        toolReach.setToolTipText("How far the tool sticks out below its holder, which limits how deep an indexed finish on a rotary axis may cut. 0 means not known.");
+        add(toolReach, TOOL_FIELD_CONSTRAINT);
 
         add(new JLabel("Safe height"));
         safeHeight = new TextFieldWithUnit(Unit.MM, 2, controller.getSettings().getSafeHeight());
@@ -384,6 +390,8 @@ public class ToolSettingsPanel extends JPanel {
                 () -> librarySnapshot == null ? null : (double) librarySnapshot.getPlungeSpeed());
         DeviationHighlighter.attachDouble(depthPerPass,
                 () -> librarySnapshot == null ? null : librarySnapshot.getDepthPerPass());
+        DeviationHighlighter.attachDouble(toolReach,
+                () -> librarySnapshot == null ? null : librarySnapshot.getToolReach());
         DeviationHighlighter.attachDouble(stepOver,
                 () -> librarySnapshot == null ? null : librarySnapshot.getStepOverPercent());
         DeviationHighlighter.attachDouble(vBitAngle,
@@ -432,6 +440,7 @@ public class ToolSettingsPanel extends JPanel {
             feedSpeed.setDoubleValue(librarySnapshot.getFeedSpeed());
             plungeSpeed.setDoubleValue(librarySnapshot.getPlungeSpeed());
             depthPerPass.setDoubleValue(librarySnapshot.getDepthPerPass());
+            toolReach.setDoubleValue(librarySnapshot.getToolReach());
             stepOver.setDoubleValue(librarySnapshot.getStepOverPercent());
             if (librarySnapshot.getVBitAngleDegrees() != null) {
                 vBitAngle.setDoubleValue(librarySnapshot.getVBitAngleDegrees());
@@ -475,6 +484,14 @@ public class ToolSettingsPanel extends JPanel {
             return Utils.formatter.parse(depthPerPass.getText()).doubleValue();
         } catch (ParseException e) {
             return controller.getSettings().getDepthPerPass();
+        }
+    }
+
+    private double getToolReach() {
+        try {
+            return Utils.formatter.parse(toolReach.getText()).doubleValue();
+        } catch (ParseException e) {
+            return controller.getSettings().getToolReach();
         }
     }
 
@@ -561,6 +578,7 @@ public class ToolSettingsPanel extends JPanel {
         settings.setTabHeight(getTabHeight());
         settings.setTabLength(getTabLength());
         settings.setDepthPerPass(getDepthPerPass());
+        settings.setToolReach(getToolReach());
         settings.setFeedSpeed(getFeedSpeed());
         settings.setToolDiameter(getToolDiameter());
         settings.setToolShape(getEndmillShape());

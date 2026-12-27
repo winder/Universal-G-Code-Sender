@@ -71,8 +71,7 @@ public enum EntitySetting {
     ROTARY_AXIS("Rotary axis"),
     ROTARY_STOCK_DIAMETER("Stock diameter"),
     MESH_STRATEGY("Strategy"),
-    ROTARY_INDEXED_SIDES("Indexed sides"),
-    ROTARY_TOOL_REACH("Tool reach");
+    ROTARY_INDEXED_SIDES("Indexed sides");
 
     public static final List<EntitySetting> TRANSFORMATION_SETTINGS = List.of(
             EntitySetting.POSITION_X,

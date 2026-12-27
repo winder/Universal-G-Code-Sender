@@ -52,9 +52,10 @@ import java.awt.geom.Rectangle2D;
  * <p>
  * Z zero is the center of the rotary axis. The tool never goes below the center of the stock, as
  * the half beyond it is carved from the opposite side, and never deeper below the round stock than
- * the tool reach of the model, so the tool holder stays clear of the stock. It only cuts where the
- * round stock could be left. It is meant to follow a roughing and finish of the model while
- * turning, which leave little stock for it.
+ * the reach of the tool, see {@link Settings#getToolReach()}. When the reach is not known only the
+ * center of the stock limits the depth. It only cuts where the round stock could be left. It is
+ * meant to follow a roughing and finish of the model while turning, which leave little stock for
+ * it.
  *
  * @author Joacim Breiler
  */
@@ -116,7 +117,7 @@ public class RotaryIndexedToolPath extends AbstractToolPath {
         int rows = (int) Math.ceil(2 * stockRadius / cellSize) + 2 * margin;
         float[] grid = StlDepthMapRasterizer.sampleHeights(mesh.getCoordinates(), originX, originY, cellSize, columns, rows);
 
-        double reach = source.getToolReach();
+        double reach = settings.hasToolReach() ? settings.getToolReach() : Double.POSITIVE_INFINITY;
         double[][] heights = new double[lines.length][positions.length];
         double[] stockTops = new double[lines.length];
         for (int line = 0; line < lines.length; line++) {

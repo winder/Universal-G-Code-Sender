@@ -157,7 +157,6 @@ public class RotaryIndexedToolPathTest {
     @Test
     public void appendGcodePath_shouldReachBetweenTheBlocksWithoutCuttingIntoThem() {
         MeshModel model = createBlocks(RotaryAxis.A);
-        model.setToolReach(2 * STOCK_RADIUS);
 
         List<Segment> segments = new RotaryIndexedToolPath(createSettings(), model).toGcodePath().getSegments();
 
@@ -168,9 +167,8 @@ public class RotaryIndexedToolPathTest {
     }
 
     @Test
-    public void appendGcodePath_shouldNeverGoBelowTheCenterOfTheStock() {
+    public void appendGcodePath_shouldReachTheCenterOfTheStockButNotBelowWithoutAToolReach() {
         MeshModel model = createBlocks(RotaryAxis.A);
-        model.setToolReach(2 * STOCK_RADIUS);
 
         List<Segment> segments = new RotaryIndexedToolPath(createSettings(), model).toGcodePath().getSegments();
 
@@ -178,11 +176,23 @@ public class RotaryIndexedToolPathTest {
     }
 
     @Test
+    public void appendGcodePath_shouldNeverGoBelowTheCenterOfTheStockWithALongTool() {
+        MeshModel model = createBlocks(RotaryAxis.A);
+        Settings settings = createSettings();
+        settings.setToolReach(2 * STOCK_RADIUS);
+
+        List<Segment> segments = new RotaryIndexedToolPath(settings, model).toGcodePath().getSegments();
+
+        assertEquals(0, cuts(segments, RotaryAxis.A).stream().mapToDouble(cut -> cut[3]).min().orElseThrow(), 1e-9);
+    }
+
+    @Test
     public void appendGcodePath_shouldNotCutDeeperThanTheToolReach() {
         MeshModel model = createBlocks(RotaryAxis.A);
-        model.setToolReach(4);
+        Settings settings = createSettings();
+        settings.setToolReach(4);
 
-        List<Segment> segments = new RotaryIndexedToolPath(createSettings(), model).toGcodePath().getSegments();
+        List<Segment> segments = new RotaryIndexedToolPath(settings, model).toGcodePath().getSegments();
 
         assertTrue(cuts(segments, RotaryAxis.A).stream().allMatch(cut -> {
             double nearest = Math.max(0, Math.abs(cut[2]) - TOOL_RADIUS);
@@ -194,7 +204,6 @@ public class RotaryIndexedToolPathTest {
     @Test
     public void appendGcodePath_shouldMoveAcrossTheBAxisAlongX() {
         MeshModel model = createBlocks(RotaryAxis.B);
-        model.setToolReach(2 * STOCK_RADIUS);
 
         List<Segment> segments = new RotaryIndexedToolPath(createSettings(), model).toGcodePath().getSegments();
 

@@ -18,23 +18,37 @@
  */
 package com.willwinder.ugs.designer.model.toollibrary;
 
+import com.willwinder.universalgcodesender.i18n.Localization;
+
 public enum EndmillShape {
-    UPCUT("Upcut"),
-    DOWNCUT("Downcut"),
-    V_BIT("V-bit"),
-    BALL("Ball"),
-    COMPRESSION("Compression"),
-    STRAIGHT("Straight"),
-    CUSTOM("Custom");
+    UPCUT("Upcut", "designer.endmill-shape.upcut"),
+    DOWNCUT("Downcut", "designer.endmill-shape.downcut"),
+    V_BIT("V-bit", "designer.endmill-shape.v-bit"),
+    BALL("Ball", "designer.endmill-shape.ball"),
+    COMPRESSION("Compression", "designer.endmill-shape.compression"),
+    STRAIGHT("Straight", "designer.endmill-shape.straight"),
+    CUSTOM("Custom", "designer.endmill-shape.custom");
 
     private final String displayName;
+    private final String labelKey;
 
-    EndmillShape(String displayName) {
+    EndmillShape(String displayName, String labelKey) {
         this.displayName = displayName;
+        this.labelKey = labelKey;
     }
 
+    /**
+     * The name in English, which is what is written in the comments of generated programs.
+     */
     public String getDisplayName() {
         return displayName;
+    }
+
+    /**
+     * The name in the language of the user interface.
+     */
+    public String getLabel() {
+        return Localization.getString(labelKey);
     }
 
     public boolean requiresAngle() {

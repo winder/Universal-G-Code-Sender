@@ -92,6 +92,7 @@ public class UgsDesignWriterTest {
         assertEquals(321, writtenSettings.getPlungeSpeed());
         assertEquals(6.5, writtenSettings.getToolDiameter(), 0.1);
         assertEquals(EndmillShape.V_BIT, writtenSettings.getToolShape());
+        assertEquals(18.5, writtenSettings.getToolReach(), 0.1);
         assertEquals(12.5, writtenSettings.getSafeHeight(), 0.1);
         assertEquals(UnitUtils.Units.INCH, writtenSettings.getPreferredUnits());
         assertEquals(0.75, writtenSettings.getToolStepOver(), 0.1);
@@ -209,7 +210,6 @@ public class UgsDesignWriterTest {
         model.setStockDiameter(25);
         model.setStrategy(MeshStrategy.INDEXED_FINISH);
         model.setIndexedSides(IndexedSides.EIGHT);
-        model.setToolReach(9);
         DesignModel designModel = new DesignModel();
         designModel.insertEntities(List.of(model));
 
@@ -220,7 +220,6 @@ public class UgsDesignWriterTest {
         assertEquals(RotaryAxis.B, read.getRotaryAxis());
         assertEquals(25, read.getStockDiameter(), 0.0001);
         assertEquals(IndexedSides.EIGHT, read.getIndexedSides());
-        assertEquals(9, read.getToolReach(), 0.0001);
         assertEquals(MeshStrategy.INDEXED_FINISH, read.getStrategy());
         assertEquals(model.getMesh().getTriangleCount(), read.getMesh().getTriangleCount());
         assertEquals(-10, read.getPosition().getX(), 0.0001);
@@ -247,6 +246,7 @@ public class UgsDesignWriterTest {
         settings.setPlungeSpeed(321);
         settings.setToolDiameter(6.5);
         settings.setToolShape(EndmillShape.V_BIT);
+        settings.setToolReach(18.5);
         settings.setSafeHeight(12.5);
         settings.setPreferredUnits(UnitUtils.Units.INCH);
         settings.setToolStepOver(0.75);

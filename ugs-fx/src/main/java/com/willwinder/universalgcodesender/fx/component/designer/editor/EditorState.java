@@ -23,6 +23,7 @@ import com.willwinder.ugs.designer.constraint.ConstraintManager;
 import com.willwinder.ugs.designer.constraint.ConstraintPlacement;
 import com.willwinder.ugs.designer.constraint.DimensionLine;
 import com.willwinder.ugs.designer.entities.Entity;
+import com.willwinder.ugs.designer.entities.cuttable.MeshModel;
 
 import java.awt.Shape;
 import java.awt.geom.Point2D;
@@ -61,6 +62,7 @@ public final class EditorState {
     private DimensionLine previewDimension;
     private String readout;
     private Point2D readoutPosition;
+    private MeshModel ringedModel;
 
     public Rectangle2D rubberBand() {
         return rubberBand;
@@ -151,6 +153,17 @@ public final class EditorState {
     public void setReadout(String readout, Point2D position) {
         this.readout = readout;
         this.readoutPosition = position;
+    }
+
+    /**
+     * The 3D model that shows the rings for rotating it, or null when none does.
+     */
+    public MeshModel ringedModel() {
+        return ringedModel;
+    }
+
+    public void setRingedModel(MeshModel ringedModel) {
+        this.ringedModel = ringedModel;
     }
 
     /**

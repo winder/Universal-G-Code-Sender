@@ -36,11 +36,11 @@ public final class AxesRenderable implements Renderable {
     private static final double EXTENT = 220;
     private static final double Z = 0.06;
     private static final float WIDTH_PX = 2;
-    private static final Color X_COLOR = Color.color(0.85, 0.20, 0.20);
-    private static final Color Y_COLOR = Color.color(0.20, 0.70, 0.25);
-    private static final Color Z_COLOR = Color.color(0.25, 0.45, 0.90);
+    public static final Color X_COLOR = Color.color(0.85, 0.20, 0.20);
+    public static final Color Y_COLOR = Color.color(0.20, 0.70, 0.25);
+    public static final Color Z_COLOR = Color.color(0.25, 0.45, 0.90);
 
-    private final ChangeListener<Boolean> visibilityListener = (observable, oldValue, newValue) -> requestRender();
+    private final ChangeListener<Boolean> visibilityListener = (_, _, _ß) -> requestRender();
     private Scene scene;
     private MeshHandle mesh;
 

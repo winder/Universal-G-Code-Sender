@@ -32,7 +32,7 @@ public class EndmillShapeComboBox extends ComboBox<EndmillShape> {
         super(FXCollections.observableArrayList(EndmillShape.values()));
         setValue(EndmillShape.UPCUT);
         setMaxWidth(Double.MAX_VALUE);
-        setCellFactory(list -> new ShapeCell());
+        setCellFactory(_ -> new ShapeCell());
         setButtonCell(new ShapeCell());
     }
 
@@ -48,7 +48,7 @@ public class EndmillShapeComboBox extends ComboBox<EndmillShape> {
                 setText(null);
                 setGraphic(null);
             } else {
-                setText(shape.getDisplayName());
+                setText(shape.getLabel());
                 setGraphic(ToolShapeIcons.icon(shape));
             }
         }

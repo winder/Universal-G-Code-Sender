@@ -43,6 +43,7 @@ public class SettingsAdapter {
     private static final String TOOL_STEP_OVER = "toolStepOver";
     private static final String V_BIT_ANGLE = "vBitAngle";
     private static final String DEPTH_PER_PASS = "depthPerPass";
+    private static final String TOOL_REACH = "toolReach";
     private static final String SPINDLE_DIRECTION = "spindleDirection";
     private static final String COOLANT_MODE = "coolantMode";
     private static final String TAB_HEIGHT = "tabHeight";
@@ -67,6 +68,7 @@ public class SettingsAdapter {
         settings.setLaserDiameter(preferences.getDouble(LASER_DIAMETER, 0.2d));
         settings.setStopLaserOnRapids(preferences.getBoolean(STOP_LASER_ON_RAPIDS, false));
         settings.setDepthPerPass(preferences.getDouble(DEPTH_PER_PASS, 1d));
+        settings.setToolReach(preferences.getDouble(TOOL_REACH, 0d));
         settings.setFeedSpeed(preferences.getInt(FEED_SPEED, 1000));
         settings.setPlungeSpeed(preferences.getInt(PLUNGE_SPEED, 400));
         settings.setToolDiameter(preferences.getDouble(TOOL_DIAMETER, 3d));
@@ -97,6 +99,7 @@ public class SettingsAdapter {
         preferences.putDouble(LASER_DIAMETER, settings.getLaserDiameter());
         preferences.putBoolean(STOP_LASER_ON_RAPIDS, settings.getStopLaserOnRapids());
         preferences.putDouble(DEPTH_PER_PASS, settings.getDepthPerPass());
+        preferences.putDouble(TOOL_REACH, settings.getToolReach());
         preferences.putInt(FEED_SPEED, settings.getFeedSpeed());
         preferences.putInt(PLUNGE_SPEED, settings.getPlungeSpeed());
         preferences.putDouble(TOOL_DIAMETER, settings.getToolDiameter());

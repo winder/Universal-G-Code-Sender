@@ -288,6 +288,24 @@ public class SelectToolTest {
     }
 
     @Test
+    public void click_onASelected3DModelShouldShowItsRingsBeforeCyclingToTheNextEntity() {
+        MeshModel model = boxModel();
+        Rectangle inner = new Rectangle(58, 53, 4, 4);
+        controller.getModel().insertEntity(inner);
+        controller.getSelectionManager().setSelection(List.of(model));
+
+        tool.onPressed(press(60, 55), design(60, 55));
+        tool.onReleased(release(60, 55), design(60, 55));
+        assertThat(controller.getSelectionManager().getSelection()).containsExactly(model);
+        assertThat(state.ringedModel()).isSameAs(model);
+
+        tool.onPressed(press(60, 55), design(60, 55));
+        tool.onReleased(release(60, 55), design(60, 55));
+        assertThat(controller.getSelectionManager().getSelection()).containsExactly(inner);
+        assertThat(state.ringedModel()).isNull();
+    }
+
+    @Test
     public void drag_onAnEdgeHandleOfA3DModelShouldKeepItsDepth() {
         MeshModel model = boxModel();
         HandleSet.Handle handle = tool.handles().stream()

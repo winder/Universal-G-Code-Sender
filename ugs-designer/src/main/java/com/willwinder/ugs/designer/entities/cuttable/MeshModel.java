@@ -70,7 +70,6 @@ public class MeshModel extends Raster {
     private double stockDiameter;
     private MeshStrategy strategy = MeshStrategy.FINISH;
     private IndexedSides indexedSides = IndexedSides.FOUR;
-    private double toolReach;
     private volatile PlacedMesh placedMesh;
 
     public MeshModel(StlMesh mesh) {
@@ -147,6 +146,14 @@ public class MeshModel extends Raster {
         rotationY = degreesY;
         rotationZ = degreesZ;
         applyAlignment(mesh.rotate(degreesX, degreesY, degreesZ));
+    }
+
+    public ModelRotation getModelRotation() {
+        return new ModelRotation(rotationX, rotationY, rotationZ);
+    }
+
+    public void setModelRotation(ModelRotation rotation) {
+        setModelRotation(rotation.x(), rotation.y(), rotation.z());
     }
 
     private void applyAlignment(StlMesh newAlignedMesh) {
@@ -277,14 +284,10 @@ public class MeshModel extends Raster {
     }
 
     /**
-     * Selects how the model is carved. The indexed finish needs a rotary axis, and when it is first
-     * selected the tool reach is set to reach the rotary axis.
+     * Selects how the model is carved. The indexed finish needs a rotary axis.
      */
     public void setStrategy(MeshStrategy strategy) {
         this.strategy = strategy == null ? MeshStrategy.FINISH : strategy;
-        if (this.strategy == MeshStrategy.INDEXED_FINISH && toolReach <= 0) {
-            toolReach = Math.ceil(Math.max(stockDiameter, getModelDiameter()) / 2 - DIAMETER_TOLERANCE);
-        }
         super.setRoughing(this.strategy == MeshStrategy.ROUGHING);
     }
 
@@ -311,19 +314,6 @@ public class MeshModel extends Raster {
      */
     public void setIndexedSides(IndexedSides indexedSides) {
         this.indexedSides = indexedSides == null ? IndexedSides.FOUR : indexedSides;
-        notifyEvent(new EntityEvent(this, EventType.SETTINGS_CHANGED));
-    }
-
-    /**
-     * @return how deep below the surface of the round stock the tool can cut before the tool holder
-     * would hit the stock, which limits how deep the indexed sides are carved
-     */
-    public double getToolReach() {
-        return toolReach;
-    }
-
-    public void setToolReach(double toolReach) {
-        this.toolReach = Math.max(0, toolReach);
         notifyEvent(new EntityEvent(this, EventType.SETTINGS_CHANGED));
     }
 
@@ -417,7 +407,6 @@ public class MeshModel extends Raster {
         copy.stockDiameter = stockDiameter;
         copy.strategy = strategy;
         copy.indexedSides = indexedSides;
-        copy.toolReach = toolReach;
         return copy;
     }
 
@@ -435,7 +424,6 @@ public class MeshModel extends Raster {
             settings.add(EntitySetting.ROTARY_STOCK_DIAMETER);
             if (strategy == MeshStrategy.INDEXED_FINISH) {
                 settings.add(EntitySetting.ROTARY_INDEXED_SIDES);
-                settings.add(EntitySetting.ROTARY_TOOL_REACH);
             }
         }
         return settings;
@@ -451,7 +439,6 @@ public class MeshModel extends Raster {
             case ROTARY_STOCK_DIAMETER -> Optional.of(stockDiameter);
             case MESH_STRATEGY -> Optional.of(strategy);
             case ROTARY_INDEXED_SIDES -> Optional.of(indexedSides);
-            case ROTARY_TOOL_REACH -> Optional.of(toolReach);
             default -> super.getEntitySetting(entitySetting);
         };
     }
@@ -466,7 +453,6 @@ public class MeshModel extends Raster {
             case ROTARY_STOCK_DIAMETER -> setStockDiameter(((Number) value).doubleValue());
             case MESH_STRATEGY -> setStrategy(value instanceof MeshStrategy meshStrategy ? meshStrategy : MeshStrategy.valueOf(String.valueOf(value)));
             case ROTARY_INDEXED_SIDES -> setIndexedSides(value instanceof IndexedSides sides ? sides : IndexedSides.valueOf(String.valueOf(value)));
-            case ROTARY_TOOL_REACH -> setToolReach(((Number) value).doubleValue());
             default -> super.setEntitySetting(entitySetting, value);
         }
     }

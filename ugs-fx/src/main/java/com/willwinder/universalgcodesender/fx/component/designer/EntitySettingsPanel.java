@@ -164,8 +164,7 @@ public class EntitySettingsPanel extends VBox {
      */
     private static final List<EntitySetting> MESH_CUT_KEYS = List.of(
             EntitySetting.MESH_STRATEGY,
-            EntitySetting.ROTARY_INDEXED_SIDES,
-            EntitySetting.ROTARY_TOOL_REACH);
+            EntitySetting.ROTARY_INDEXED_SIDES);
 
     private static final double QUARTER_TURN = 90;
 
@@ -184,7 +183,6 @@ public class EntitySettingsPanel extends VBox {
             EntitySetting.ROUGHING,
             EntitySetting.MESH_STRATEGY,
             EntitySetting.ROTARY_INDEXED_SIDES,
-            EntitySetting.ROTARY_TOOL_REACH,
             EntitySetting.FINISHING_PASS,
             EntitySetting.STOCK_TO_LEAVE,
             EntitySetting.FINISHING_PASS_DIRECTION,
@@ -230,6 +228,12 @@ public class EntitySettingsPanel extends VBox {
     private final Debouncer valueRefresh = new Debouncer(Platform::runLater, () -> valueRefreshers.forEach(Runnable::run));
     private Anchor positionAnchor = Anchor.BOTTOM_LEFT;
 
+    /**
+     * Whether the reach of the current tool is unknown, kept up to date with the tool settings.
+     */
+    private final BooleanProperty toolReachUnknown = new SimpleBooleanProperty(false);
+    private final Debouncer toolReachRefresh = new Debouncer(Platform::runLater, this::updateToolReachUnknown);
+
     public EntitySettingsPanel() {
         getStyleClass().add("entity-settings-panel");
         setSpacing(12);
@@ -251,7 +255,28 @@ public class EntitySettingsPanel extends VBox {
         ControllerFactory.getController().getModel().getRootEntity().addListener(entityListener);
         selectionManager.addListener(entityListener);
 
+        updateToolReachUnknown();
+        ControllerFactory.getController().getSettings().addListener(toolReachRefresh::call);
+
         rebuild();
+    }
+
+    private void updateToolReachUnknown() {
+        toolReachUnknown.set(!ControllerFactory.getController().getSettings().hasToolReach());
+    }
+
+    /**
+     * Points out that an indexed finish is cut without knowing how deep the tool can go before its
+     * holder hits the stock. Only shown while the tool reach is missing.
+     */
+    private Region toolReachWarning() {
+        Label label = new Label("The tool reach is not set, so the tool holder could hit the stock. Set it in the tool settings.");
+        label.setWrapText(true);
+        VBox warning = new VBox(label);
+        warning.getStyleClass().add("warning-label");
+        warning.visibleProperty().bind(toolReachUnknown);
+        warning.managedProperty().bind(toolReachUnknown);
+        return warning;
     }
 
     private void rebuild() {
@@ -320,6 +345,9 @@ public class EntitySettingsPanel extends VBox {
             cutSettings.remove(EntitySetting.STOCK_TO_LEAVE);
         }
         VBox cutRows = buildRows(CUT_KEYS, cutSettings, cuttables, labelWidth);
+        if (cutSettings.contains(EntitySetting.ROTARY_INDEXED_SIDES)) {
+            cutRows.getChildren().add(toolReachWarning());
+        }
         if (!cutRows.getChildren().isEmpty()) {
             getChildren().add(section("Cut", cutRows));
         }
@@ -808,8 +836,6 @@ public class EntitySettingsPanel extends VBox {
             case ROTARY_INDEXED_SIDES -> controls.enumCombo(IndexedSides.values(), IndexedSides::getLabel, _ -> Optional.empty(),
                     entity -> ((MeshModel) entity).getIndexedSides(),
                     (entity, sides) -> ((MeshModel) entity).setIndexedSides(sides), entities);
-            case ROTARY_TOOL_REACH -> controls.doubleField(MeshModel::getToolReach, MeshModel::setToolReach,
-                    entities.stream().map(MeshModel.class::cast).toList(), Unit.MM);
             case FINISHING_PASS -> rebuildingSwitch(Cuttable::isFinishingPass, Cuttable::setFinishingPass, entities);
             case STOCK_TO_LEAVE ->
                     controls.doubleField(Cuttable::getStockToLeave, Cuttable::setStockToLeave, entities, Unit.MM);

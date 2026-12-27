@@ -61,9 +61,6 @@ public class EntityMeshV1 extends CuttableEntityV1 {
     @Expose
     private IndexedSides indexedSides = IndexedSides.FOUR;
 
-    @Expose
-    private double toolReach;
-
     public EntityMeshV1() {
         super(EntityTypeV1.MESH);
     }
@@ -94,9 +91,8 @@ public class EntityMeshV1 extends CuttableEntityV1 {
         this.strategy = strategy;
     }
 
-    public void setIndexedSides(IndexedSides indexedSides, double toolReach) {
+    public void setIndexedSides(IndexedSides indexedSides) {
         this.indexedSides = indexedSides;
-        this.toolReach = toolReach;
     }
 
     @Override
@@ -106,7 +102,6 @@ public class EntityMeshV1 extends CuttableEntityV1 {
         model.setRoughing(roughing);
         model.setStockDiameter(stockDiameter);
         model.setRotaryAxis(rotaryAxis);
-        model.setToolReach(toolReach);
         model.setIndexedSides(indexedSides);
         // Designs saved before there was a strategy only stored whether the model was roughed
         if (strategy != null) {
