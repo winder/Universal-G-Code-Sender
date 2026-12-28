@@ -490,10 +490,13 @@ public final class GerberReader implements DesignReader {
             double a1 = Math.atan2(y1 - cy, x1 - cx);
             double a2 = Math.atan2(y2 - cy, x2 - cx);
 
+            // When the start and end points are the same the arc is a full circle
             double extent = Math.toDegrees(a2 - a1);
-            if (state.getInterpolation() == Interpolation.CW_ARC && extent > 0) extent -= 360;
-            if (state.getInterpolation() == Interpolation.CCW_ARC && extent < 0) extent += 360;
-            shape = new Arc2D.Double(cx - r, cy - r, r * 2, r * 2, Math.toDegrees(a1), extent, Arc2D.OPEN);
+            if (state.getInterpolation() == Interpolation.CW_ARC && extent >= 0) extent -= 360;
+            if (state.getInterpolation() == Interpolation.CCW_ARC && extent <= 0) extent += 360;
+
+            // The angles in Arc2D are for a y-axis pointing down, in gerber files it points up
+            shape = new Arc2D.Double(cx - r, cy - r, r * 2, r * 2, -Math.toDegrees(a1), -extent, Arc2D.OPEN);
         }
 
         if (isCenterLineAperture()) {

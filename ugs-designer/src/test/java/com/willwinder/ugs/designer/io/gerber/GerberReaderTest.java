@@ -31,6 +31,7 @@ import org.junit.Test;
 import java.awt.Shape;
 import java.awt.geom.PathIterator;
 import java.awt.geom.Point2D;
+import java.awt.geom.Rectangle2D;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -272,5 +273,73 @@ public class GerberReaderTest {
 
         assertEquals(1.0, e.getBounds().getWidth(), 0.01);
         assertEquals(1.4, e.getBounds().getHeight(), 0.01);
+    }
+
+    @Test
+    public void readCounterClockwiseArc() {
+        // The lower right corner of an outline with a radius of 2 mm around (10, 2)
+        assertCenterLineBounds("""
+                X10000000Y0D02*
+                G03X12000000Y2000000I0J2000000D01*
+                """, 10, 0, 2, 2);
+    }
+
+    @Test
+    public void readClockwiseArc() {
+        // The lower left quarter of a circle with a radius of 2 mm around (10, 2)
+        assertCenterLineBounds("""
+                X10000000Y0D02*
+                G02X8000000Y2000000I0J2000000D01*
+                """, 8, 0, 2, 2);
+    }
+
+    @Test
+    public void readArcWithSameStartAndEndShouldBeFullCircle() {
+        assertCenterLineBounds("""
+                X10000000Y0D02*
+                G03X10000000Y0I0J2000000D01*
+                """, 8, 0, 4, 4);
+        assertCenterLineBounds("""
+                X10000000Y0D02*
+                G02X10000000Y0I0J2000000D01*
+                """, 8, 0, 4, 4);
+    }
+
+    @Test
+    public void readOutlineWithArcsShouldBeOnePath() {
+        assertCenterLineBounds("""
+                X2000000Y0D02*
+                G01X10000000Y0D01*
+                G03X12000000Y2000000I0J2000000D01*
+                G01X12000000Y10000000D01*
+                X0Y10000000D01*
+                X0Y2000000D01*
+                G03X2000000Y0I2000000J0D01*
+                """, 0, 0, 12, 10);
+    }
+
+    private static void assertCenterLineBounds(String operations, double x, double y, double width, double height) {
+        Rectangle2D bounds = readCenterLinePath(operations).getBounds();
+        assertEquals(x, bounds.getX(), 0.001);
+        assertEquals(y, bounds.getY(), 0.001);
+        assertEquals(width, bounds.getWidth(), 0.001);
+        assertEquals(height, bounds.getHeight(), 0.001);
+    }
+
+    private static Entity readCenterLinePath(String operations) {
+        String data = """
+                %FSLAX36Y36*%
+                %MOMM*%
+                %ADD10C,0.05000*%
+                D10*
+                G75*
+                """ + operations + "M02*\n";
+        Design design = new GerberReader().read(IOUtils.toInputStream(data, StandardCharsets.UTF_8)).orElseThrow();
+        Group lines = (Group) design.getEntities().stream()
+                .filter(entity -> "Lines".equals(entity.getName()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(1, lines.getChildren().size());
+        return lines.getChildren().get(0);
     }
 }
