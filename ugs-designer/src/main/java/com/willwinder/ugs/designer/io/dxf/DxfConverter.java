@@ -28,6 +28,7 @@ import org.kabeja.dxf.helpers.Point;
 import org.kabeja.dxf.helpers.Vector;
 
 import java.awt.geom.Arc2D;
+import java.awt.geom.PathIterator;
 import java.awt.geom.Point2D;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -39,6 +40,11 @@ import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
 public class DxfConverter {
+
+    /**
+     * Polyline segments with a smaller bulge than this are handled as straight lines
+     */
+    private static final double MIN_BULGE = 1e-6;
 
     private final Settings settings;
 
@@ -115,10 +121,54 @@ public class DxfConverter {
         DXFVertex vertex = polyline.getVertex(0);
         path.moveTo(convertCoordinate(vertex.getX()), convertCoordinate(vertex.getY()));
         for (int i = 1; i < polyline.getVertexCount(); i++) {
+            addPolylineSegment(path, vertex, polyline.getVertex(i));
             vertex = polyline.getVertex(i);
-            path.lineTo(convertCoordinate(vertex.getX()), convertCoordinate(vertex.getY()));
+        }
+
+        // A closed polyline continues from the last vertex to the first one
+        if (polyline.isClosed()) {
+            addPolylineSegment(path, vertex, polyline.getVertex(0));
+            path.close();
         }
         return path;
+    }
+
+    /**
+     * Adds the segment between two vertices, which is an arc if the first vertex has a bulge. The bulge is the
+     * tangent of a quarter of the angle of the arc and it is negative if the arc goes clockwise.
+     */
+    private void addPolylineSegment(Path path, DXFVertex from, DXFVertex to) {
+        double x1 = convertCoordinate(from.getX());
+        double y1 = convertCoordinate(from.getY());
+        double x2 = convertCoordinate(to.getX());
+        double y2 = convertCoordinate(to.getY());
+        double bulge = from.getBulge();
+
+        if (Math.abs(bulge) < MIN_BULGE) {
+            path.lineTo(x2, y2);
+            return;
+        }
+
+        double centerOffset = (1 - bulge * bulge) / (4 * bulge);
+        double centerX = (x1 + x2) / 2 - (y2 - y1) * centerOffset;
+        double centerY = (y1 + y2) / 2 + (x2 - x1) * centerOffset;
+        double radius = Math.hypot(x1 - centerX, y1 - centerY);
+        double startAngle = -Math.toDegrees(Math.atan2(y1 - centerY, x1 - centerX));
+        double extent = -Math.toDegrees(4 * Math.atan(bulge));
+        Arc2D arc = new Arc2D.Double();
+        arc.setArcByCenter(centerX, centerY, radius, startAngle, extent, Arc2D.OPEN);
+
+        double[] c = new double[6];
+        PathIterator iterator = arc.getPathIterator(null);
+        iterator.next(); // The path is already at the start of the arc
+        while (!iterator.isDone()) {
+            iterator.currentSegment(c);
+            iterator.next();
+
+            // End the arc exactly in the next vertex, otherwise the path might not be seen as closed
+            boolean isLast = iterator.isDone();
+            path.curveTo(c[0], c[1], c[2], c[3], isLast ? x2 : c[4], isLast ? y2 : c[5]);
+        }
     }
 
     private double convertCoordinate(double value) {
