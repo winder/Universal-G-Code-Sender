@@ -27,19 +27,21 @@ import com.willwinder.ugs.designer.io.gcode.path.SegmentType;
 import com.willwinder.ugs.designer.io.stl.StlDepthMapRasterizer;
 import com.willwinder.ugs.designer.io.stl.StlMesh;
 import com.willwinder.ugs.designer.model.Settings;
-import com.willwinder.ugs.designer.model.toollibrary.EndmillShape;
 import com.willwinder.universalgcodesender.model.PartialPosition;
 import com.willwinder.universalgcodesender.model.UnitUtils;
 import static com.willwinder.ugs.designer.io.gcode.toolpaths.RotarySampling.abortIfInterrupted;
 import static com.willwinder.ugs.designer.io.gcode.toolpaths.RotarySampling.cellSize;
 import static com.willwinder.ugs.designer.io.gcode.toolpaths.RotarySampling.footprint;
+import static com.willwinder.ugs.designer.io.gcode.toolpaths.RotarySampling.positionStep;
 import static com.willwinder.ugs.designer.io.gcode.toolpaths.RotarySampling.positions;
+import static com.willwinder.ugs.designer.io.gcode.toolpaths.RotarySampling.surfacePath;
 import static com.willwinder.ugs.designer.io.gcode.toolpaths.RotarySampling.toRotaryFrame;
 import static com.willwinder.ugs.designer.io.gcode.toolpaths.RotarySampling.toolTipHeight;
 import static com.willwinder.ugs.designer.io.gcode.toolpaths.RotarySampling.turn;
 import static com.willwinder.universalgcodesender.utils.MathUtils.clamp;
 
 import java.awt.geom.Rectangle2D;
+import java.util.List;
 
 /**
  * Carves a {@link MeshModel} from all sides by turning the stock around a rotary axis. The tool
@@ -58,6 +60,7 @@ import java.awt.geom.Rectangle2D;
  */
 public class RotaryHeightMapToolPath extends AbstractToolPath {
     private static final double EPSILON = 1e-6;
+    private static final double PATH_TOLERANCE = 0.01;
     private static final int MIN_ANGLE_STEPS = 8;
 
     private final MeshModel source;
@@ -101,10 +104,10 @@ public class RotaryHeightMapToolPath extends AbstractToolPath {
     private Surface sampleSurface(StlMesh mesh, int angleSteps) {
         double toolRadius = Math.max(0, settings.getToolDiameter() / 2);
         double cellSize = cellSize(toolRadius);
-        double[][] footprint = footprint(toolRadius, cellSize, settings.getToolShape() == EndmillShape.BALL);
+        RotarySampling.Footprint footprint = footprint(settings, cellSize);
 
         Rectangle2D.Double bounds = mesh.getBounds();
-        double[] positions = positions(bounds.x, bounds.getMaxX(), Math.max(0.1, settings.getToolDiameter() * 0.25));
+        double[] positions = positions(bounds.x, bounds.getMaxX(), positionStep(settings, cellSize));
         int positionCount = positions.length;
 
         int margin = (int) Math.ceil(toolRadius / cellSize) + 1;
@@ -156,9 +159,9 @@ public class RotaryHeightMapToolPath extends AbstractToolPath {
                 feed(gcodePath, height(heights[first]));
             }
 
-            for (int step = 1; step < heights.length; step++) {
-                int i = reverse ? heights.length - 1 - step : step;
-                feed(gcodePath, position(surface.positions[i], heights[i]));
+            List<double[]> path = surfacePath(surface.positions, heights, first, reverse ? 0 : heights.length - 1, PATH_TOLERANCE);
+            for (int i = 1; i < path.size(); i++) {
+                feed(gcodePath, position(path.get(i)[0], path.get(i)[1]));
             }
             previousHeight = heights[reverse ? 0 : heights.length - 1];
         }

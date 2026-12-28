@@ -27,6 +27,7 @@ import com.willwinder.ugs.designer.io.gcode.path.SegmentType;
 import com.willwinder.ugs.designer.io.stl.StlMesh;
 import com.willwinder.ugs.designer.io.stl.StlTestFiles;
 import com.willwinder.ugs.designer.model.Settings;
+import com.willwinder.ugs.designer.model.toollibrary.EndmillShape;
 import com.willwinder.universalgcodesender.model.Axis;
 import org.junit.Test;
 
@@ -85,6 +86,62 @@ public class RotaryIndexedToolPathTest {
     }
 
     /**
+     * Two blocks one after the other along the rotary axis, from 0 to 6.2 and from 14 to 20, with a
+     * gap between them. Centered on the rotary axis they lie from -3 to 3 across it.
+     */
+    private static MeshModel createBlocksAlongTheAxis() {
+        float[] first = StlTestFiles.box(0, -12, -3, 6.2f, -6, 3);
+        float[] second = StlTestFiles.box(14, -12, -3, 20, -6, 3);
+        float[] coordinates = new float[first.length + second.length];
+        System.arraycopy(first, 0, coordinates, 0, first.length);
+        System.arraycopy(second, 0, coordinates, first.length, second.length);
+        MeshModel model = new MeshModel(new StlMesh(coordinates));
+        model.setPosition(new Point2D.Double(0, 0));
+        model.setRotaryAxis(RotaryAxis.A);
+        model.setStockDiameter(2 * STOCK_RADIUS);
+        model.setStrategy(MeshStrategy.INDEXED_FINISH);
+        model.setIndexedSides(IndexedSides.TWO);
+        return model;
+    }
+
+    /**
+     * How far the tool center is from one of the blocks along the rotary axis, seen from above.
+     */
+    private static double distanceToBlock(double[] tip, double start, double end) {
+        double along = Math.max(0, Math.max(start - tip[1], tip[1] - end));
+        double across = Math.max(0, Math.abs(tip[2]) - 3);
+        return Math.hypot(along, across);
+    }
+
+    /**
+     * Where the tool tip passes while cutting on an A axis, every 0.05 along each cut, as the angle
+     * of the stock, the position along and across the rotary axis and the height.
+     */
+    private static List<double[]> tipPath(List<Segment> segments) {
+        List<double[]> path = new ArrayList<>();
+        double[] at = {0, 0, 0, 0};
+        for (Segment segment : segments) {
+            if (segment.point == null) {
+                continue;
+            }
+            double[] next = {segment.point.hasAxis(Axis.A) ? segment.point.getAxis(Axis.A) : at[0],
+                    segment.point.hasX() ? segment.point.getX() : at[1],
+                    segment.point.hasY() ? segment.point.getY() : at[2],
+                    segment.point.hasZ() ? segment.point.getZ() : at[3]};
+            if (segment.type == SegmentType.LINE || segment.type == SegmentType.POINT) {
+                double length = Math.hypot(Math.hypot(next[1] - at[1], next[2] - at[2]), next[3] - at[3]);
+                int steps = Math.max(1, (int) Math.ceil(length / 0.05));
+                for (int step = 1; step <= steps; step++) {
+                    double t = (double) step / steps;
+                    path.add(new double[]{next[0], at[1] + (next[1] - at[1]) * t, at[2] + (next[2] - at[2]) * t, at[3] + (next[3] - at[3]) * t});
+                }
+            }
+            at = next;
+        }
+        return path;
+    }
+
+    /**
      * The tool tip of each cut as the angle of the stock, the position along and across the rotary
      * axis and the height.
      */
@@ -130,6 +187,26 @@ public class RotaryIndexedToolPathTest {
         return false;
     }
 
+    /**
+     * Whether the cone of a V-bit at a cut on the first side passes through the blocks.
+     */
+    private static boolean vBitCutsIntoBlocks(double[] cut, double angle) {
+        if (cut[0] != 0) {
+            return false;
+        }
+        double coneSlope = 1 / Math.tan(Math.toRadians(angle / 2));
+        for (double offset = -TOOL_RADIUS; offset <= TOOL_RADIUS; offset += 0.05) {
+            double across = cut[2] + offset;
+            double coneHeight = cut[3] + Math.abs(offset) * coneSlope;
+            boolean insideAcross = (across > -10 + TOLERANCE && across < -4 - TOLERANCE)
+                    || (across > 7 + TOLERANCE && across < 10 - TOLERANCE);
+            if (cut[1] > TOLERANCE && cut[1] < 20 - TOLERANCE && insideAcross && coneHeight < 3 - TOLERANCE) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     @Test
     public void appendGcodePath_shouldCarveFromEachSide() {
         MeshModel model = createBlocks(RotaryAxis.A);
@@ -157,8 +234,10 @@ public class RotaryIndexedToolPathTest {
     @Test
     public void appendGcodePath_shouldReachBetweenTheBlocksWithoutCuttingIntoThem() {
         MeshModel model = createBlocks(RotaryAxis.A);
+        Settings settings = createSettings();
+        settings.setToolStepOver(0.1);
 
-        List<Segment> segments = new RotaryIndexedToolPath(createSettings(), model).toGcodePath().getSegments();
+        List<Segment> segments = new RotaryIndexedToolPath(settings, model).toGcodePath().getSegments();
 
         List<double[]> cuts = cuts(segments, RotaryAxis.A);
         assertFalse("The tool should never cut into the blocks", cuts.stream().anyMatch(RotaryIndexedToolPathTest::cutsIntoBlocks));
@@ -167,23 +246,71 @@ public class RotaryIndexedToolPathTest {
     }
 
     @Test
-    public void appendGcodePath_shouldReachTheCenterOfTheStockButNotBelowWithoutAToolReach() {
+    public void appendGcodePath_shouldLiftOverTheStockClearedByTheRoughing() {
         MeshModel model = createBlocks(RotaryAxis.A);
 
         List<Segment> segments = new RotaryIndexedToolPath(createSettings(), model).toGcodePath().getSegments();
 
-        assertEquals(0, cuts(segments, RotaryAxis.A).stream().mapToDouble(cut -> cut[3]).min().orElseThrow(), 1e-9);
+        assertFalse("The tool should not run along the bottom far from the blocks",
+                cuts(segments, RotaryAxis.A).stream().anyMatch(cut -> cut[0] == 0 && cut[3] < 1 && cut[2] > 0 && cut[2] < 3));
     }
 
     @Test
-    public void appendGcodePath_shouldNeverGoBelowTheCenterOfTheStockWithALongTool() {
+    public void appendGcodePath_shouldTravelOverGapsAlongTheAxisJustAboveTheModel() {
+        MeshModel model = createBlocksAlongTheAxis();
+        Settings settings = createSettings();
+        settings.setPlungeSpeed(10000);
+
+        List<Segment> segments = new RotaryIndexedToolPath(settings, model).toGcodePath().getSegments();
+
+        assertTrue("The tool should travel along the axis over the gap below the stock surface", segments.stream()
+                .anyMatch(segment -> segment.type == SegmentType.MOVE && segment.point != null && segment.point.hasX() && segment.point.hasZ()
+                        && segment.point.getX() > 6 && segment.point.getX() < 14 && segment.point.getZ() < STOCK_RADIUS));
+    }
+
+    @Test
+    public void appendGcodePath_shouldFollowTheModelOverGapsWhenThatIsFasterThanPlungingBackDown() {
+        MeshModel model = createBlocksAlongTheAxis();
+        Settings settings = createSettings();
+        settings.setPlungeSpeed(100);
+
+        List<Segment> segments = new RotaryIndexedToolPath(settings, model).toGcodePath().getSegments();
+
+        assertEquals("The tool should only plunge once on each side", 2, segments.stream().filter(segment -> segment.type == SegmentType.POINT).count());
+        assertFalse("The bottom of the tool should never pass through the blocks",
+                tipPath(segments).stream().anyMatch(tip -> Math.abs(tip[3]) < 3 - TOLERANCE
+                        && (distanceToBlock(tip, 0, 6.2) < TOOL_RADIUS - TOLERANCE || distanceToBlock(tip, 14, 20) < TOOL_RADIUS - TOLERANCE)));
+    }
+
+    @Test
+    public void appendGcodePath_shouldGoOneMillimeterPastTheCenterOfTheStock() {
+        MeshModel model = createBlocks(RotaryAxis.A);
+
+        List<Segment> segments = new RotaryIndexedToolPath(createSettings(), model).toGcodePath().getSegments();
+
+        assertEquals(-1, cuts(segments, RotaryAxis.A).stream().mapToDouble(cut -> cut[3]).min().orElseThrow(), 1e-9);
+    }
+
+    @Test
+    public void appendGcodePath_shouldGoNoFurtherPastTheCenterOfTheStockWithALongTool() {
         MeshModel model = createBlocks(RotaryAxis.A);
         Settings settings = createSettings();
         settings.setToolReach(2 * STOCK_RADIUS);
 
         List<Segment> segments = new RotaryIndexedToolPath(settings, model).toGcodePath().getSegments();
 
-        assertEquals(0, cuts(segments, RotaryAxis.A).stream().mapToDouble(cut -> cut[3]).min().orElseThrow(), 1e-9);
+        assertEquals(-1, cuts(segments, RotaryAxis.A).stream().mapToDouble(cut -> cut[3]).min().orElseThrow(), 1e-9);
+    }
+
+    @Test
+    public void appendGcodePath_shouldNotCutTheCornerOfAWallAlongTheLine() {
+        MeshModel model = createBlocksAlongTheAxis();
+
+        List<Segment> segments = new RotaryIndexedToolPath(createSettings(), model).toGcodePath().getSegments();
+
+        assertFalse("The bottom of the tool should never pass through the blocks between the points of the path",
+                tipPath(segments).stream().anyMatch(tip -> tip[0] == 0 && Math.abs(tip[3]) < 3 - TOLERANCE
+                        && (distanceToBlock(tip, 0, 6.2) < TOOL_RADIUS - TOLERANCE || distanceToBlock(tip, 14, 20) < TOOL_RADIUS - TOLERANCE)));
     }
 
     @Test
@@ -199,6 +326,34 @@ public class RotaryIndexedToolPathTest {
             double stockTop = Math.sqrt(Math.max(0, STOCK_RADIUS * STOCK_RADIUS - nearest * nearest));
             return cut[3] >= stockTop - 4 - 1e-6;
         }));
+    }
+
+    @Test
+    public void appendGcodePath_shouldLetAVBitGoDownBesideTheEdgeOfTheModel() {
+        MeshModel model = createBlocks(RotaryAxis.A);
+        Settings settings = createSettings();
+        settings.setToolShape(EndmillShape.V_BIT);
+        settings.setVBitAngle(60);
+        settings.setToolStepOver(0.25);
+
+        List<Segment> segments = new RotaryIndexedToolPath(settings, model).toGcodePath().getSegments();
+
+        List<double[]> cuts = cuts(segments, RotaryAxis.A);
+        assertTrue("The point of the V-bit should go below the top of the block beside its edge",
+                cuts.stream().anyMatch(cut -> cut[0] == 0 && cut[2] > -3.9 && cut[2] < -3.1 && cut[3] < 2.5));
+        assertFalse("The V-bit should never cut into the blocks", cuts.stream().anyMatch(cut -> vBitCutsIntoBlocks(cut, 60)));
+    }
+
+    @Test
+    public void appendGcodePath_shouldKeepAFlatToolOnTopOfTheBlockBesideItsEdge() {
+        MeshModel model = createBlocks(RotaryAxis.A);
+        Settings settings = createSettings();
+        settings.setToolStepOver(0.25);
+
+        List<Segment> segments = new RotaryIndexedToolPath(settings, model).toGcodePath().getSegments();
+
+        assertFalse(cuts(segments, RotaryAxis.A).stream()
+                .anyMatch(cut -> cut[0] == 0 && cut[2] > -3.9 && cut[2] < -3.1 && cut[3] < 2.5));
     }
 
     @Test

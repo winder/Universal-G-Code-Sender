@@ -105,6 +105,10 @@ public class StlDepthMapRasterizer {
      * in column {@code i} and row {@code j} is sampled at its center,
      * {@code (originX + (i + 0.5) * cellSize, originY + (j + 0.5) * cellSize)}, so rows run along
      * positive Y. Cells the triangles do not cover are left at {@link Float#NEGATIVE_INFINITY}.
+     * <p>
+     * The edges of the triangles are also followed through the cells they cross, so a surface that
+     * is steep seen from above, which is made of triangles too thin to cover the center of any cell,
+     * still sets the height of each cell it passes through.
      *
      * @param coordinates the triangles, nine floats each as in {@link StlMesh#getCoordinates()}
      * @param originX     the X coordinate of the left edge of the grid
@@ -132,12 +136,39 @@ public class StlDepthMapRasterizer {
                 continue;
             }
 
-            rasterizeTriangle(heights, width, height,
-                    (ax - originX) / cellSize - 0.5, (ay - originY) / cellSize - 0.5, coordinates[i + 2],
-                    (bx - originX) / cellSize - 0.5, (by - originY) / cellSize - 0.5, coordinates[i + 5],
-                    (cx - originX) / cellSize - 0.5, (cy - originY) / cellSize - 0.5, coordinates[i + 8]);
+            double x0 = (ax - originX) / cellSize - 0.5;
+            double y0 = (ay - originY) / cellSize - 0.5;
+            double x1 = (bx - originX) / cellSize - 0.5;
+            double y1 = (by - originY) / cellSize - 0.5;
+            double x2 = (cx - originX) / cellSize - 0.5;
+            double y2 = (cy - originY) / cellSize - 0.5;
+            rasterizeTriangle(heights, width, height, x0, y0, coordinates[i + 2], x1, y1, coordinates[i + 5], x2, y2, coordinates[i + 8]);
+            rasterizeEdge(heights, width, height, x0, y0, coordinates[i + 2], x1, y1, coordinates[i + 5]);
+            rasterizeEdge(heights, width, height, x1, y1, coordinates[i + 5], x2, y2, coordinates[i + 8]);
+            rasterizeEdge(heights, width, height, x2, y2, coordinates[i + 8], x0, y0, coordinates[i + 2]);
         }
         return heights;
+    }
+
+    private static void rasterizeEdge(float[] heights, int width, int height,
+                                      double x0, double y0, float z0,
+                                      double x1, double y1, float z1) {
+        // Steps of at most half a cell leave out no more than the corners an edge clips
+        int steps = (int) Math.ceil(2 * Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)));
+        for (int step = 0; step <= steps; step++) {
+            double t = steps == 0 ? 0 : (double) step / steps;
+            int x = (int) Math.round(x0 + (x1 - x0) * t);
+            int y = (int) Math.round(y0 + (y1 - y0) * t);
+            if (x < 0 || x >= width || y < 0 || y >= height) {
+                continue;
+            }
+
+            float z = (float) (z0 + (z1 - z0) * t);
+            int index = y * width + x;
+            if (z > heights[index]) {
+                heights[index] = z;
+            }
+        }
     }
 
     private static void rasterizeTriangle(float[] depthBuffer, int width, int height,
@@ -197,7 +228,7 @@ public class StlDepthMapRasterizer {
                 pixels[i] = (short) MAX_SAMPLE;
             } else {
                 double normalized = (z - minZ) / range;
-                pixels[i] = (short) Math.round(Math.max(0, Math.min(1, normalized)) * MAX_SAMPLE);
+                pixels[i] = (short) Math.round(Math.clamp(normalized, 0, 1) * MAX_SAMPLE);
             }
         }
 

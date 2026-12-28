@@ -4,6 +4,7 @@ import org.junit.Test;
 
 import java.awt.image.BufferedImage;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 
 public class StlDepthMapRasterizerTest {
@@ -116,6 +117,16 @@ public class StlDepthMapRasterizerTest {
 
         assertEquals(0.5, heights[0], 0.001);
         assertEquals(3.5, heights[3 * 4], 0.001);
+    }
+
+    @Test
+    public void sampleHeights_shouldSetTheCellsASteepSurfacePassesThrough() {
+        // A wall seen from above, too thin to cover the center of any cell
+        float[] coordinates = {0.1f, 0.1f, 0, 3.9f, 0.1f, 0, 3.9f, 0.2f, 5};
+
+        float[] heights = StlDepthMapRasterizer.sampleHeights(coordinates, 0, 0, 1, 4, 1);
+
+        assertArrayEquals(new float[]{1.25f, 2.5f, 3.75f, 5}, heights, 0.65f);
     }
 
     @Test

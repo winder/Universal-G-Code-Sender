@@ -29,19 +29,22 @@ import com.willwinder.ugs.designer.io.gcode.path.SegmentType;
 import com.willwinder.ugs.designer.io.stl.StlDepthMapRasterizer;
 import com.willwinder.ugs.designer.io.stl.StlMesh;
 import com.willwinder.ugs.designer.model.Settings;
-import com.willwinder.ugs.designer.model.toollibrary.EndmillShape;
 import com.willwinder.universalgcodesender.model.PartialPosition;
 import com.willwinder.universalgcodesender.model.UnitUtils;
 import static com.willwinder.ugs.designer.io.gcode.toolpaths.RotarySampling.abortIfInterrupted;
 import static com.willwinder.ugs.designer.io.gcode.toolpaths.RotarySampling.cellSize;
 import static com.willwinder.ugs.designer.io.gcode.toolpaths.RotarySampling.footprint;
+import static com.willwinder.ugs.designer.io.gcode.toolpaths.RotarySampling.positionStep;
 import static com.willwinder.ugs.designer.io.gcode.toolpaths.RotarySampling.positions;
+import static com.willwinder.ugs.designer.io.gcode.toolpaths.RotarySampling.surfacePath;
 import static com.willwinder.ugs.designer.io.gcode.toolpaths.RotarySampling.toRotaryFrame;
 import static com.willwinder.ugs.designer.io.gcode.toolpaths.RotarySampling.toolTipHeight;
 import static com.willwinder.ugs.designer.io.gcode.toolpaths.RotarySampling.turn;
 import static com.willwinder.universalgcodesender.utils.MathUtils.clamp;
 
 import java.awt.geom.Rectangle2D;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Carves the {@link MeshStrategy#INDEXED_FINISH} of a {@link MeshModel} on a rotary axis from a
@@ -50,17 +53,22 @@ import java.awt.geom.Rectangle2D;
  * from above. Seen from a fixed side the tool comes straight down instead of pointing at the rotary
  * axis, which lets it reach the parts of a model off the rotary axis that face the axis.
  * <p>
- * Z zero is the center of the rotary axis. The tool never goes below the center of the stock, as
- * the half beyond it is carved from the opposite side, and never deeper below the round stock than
- * the reach of the tool, see {@link Settings#getToolReach()}. When the reach is not known only the
- * center of the stock limits the depth. It only cuts where the round stock could be left. It is
- * meant to follow a roughing and finish of the model while turning, which leave little stock for
- * it.
+ * Z zero is the center of the rotary axis. The tool goes no more than a millimeter beyond the center
+ * of the stock, as the half beyond it is carved from the opposite side, and never deeper below the
+ * round stock than the reach of the tool, see {@link Settings#getToolReach()}. When the reach is not
+ * known only the center of the stock limits the depth. It is meant to follow a roughing and finish
+ * of the model while turning, which leave little stock for it. It therefore only cuts where the round stock
+ * could be left and the tool touches the model or is near enough to clean along its sides. Where
+ * the tool would only go down to its lowest without touching the model the roughing has already
+ * cleared the stock, and the tool travels over it at the safe height above the model.
  *
  * @author Joacim Breiler
  */
 public class RotaryIndexedToolPath extends AbstractToolPath {
     private static final double EPSILON = 1e-6;
+    private static final double PATH_TOLERANCE = 0.01;
+    // Going a little past the center lets the cuts from opposite sides overlap instead of leaving a ridge there
+    private static final double PAST_CENTER = 1;
 
     private final MeshModel source;
 
@@ -97,17 +105,17 @@ public class RotaryIndexedToolPath extends AbstractToolPath {
 
     /**
      * Finds how low the tool tip may go at each position along each line of one side, which is
-     * where it would touch the model, but no deeper than the tool reaches into the stock and never
-     * below the center of the stock.
+     * where it would touch the model, but no deeper than the tool reaches into the stock and no
+     * further beyond the center of the stock than allowed.
      */
     private Side sampleSide(StlMesh mesh, double angle, double stockRadius) {
         double toolRadius = Math.max(0, settings.getToolDiameter() / 2);
         double cellSize = cellSize(toolRadius);
-        double[][] footprint = footprint(toolRadius, cellSize, settings.getToolShape() == EndmillShape.BALL);
+        RotarySampling.Footprint footprint = footprint(settings, cellSize);
         double lineSpacing = Math.max(0.1, settings.getToolDiameter() * clamp(settings.getToolStepOver(), 0.01, 1.0));
 
         Rectangle2D.Double bounds = mesh.getBounds();
-        double[] positions = positions(bounds.x, bounds.getMaxX(), Math.max(0.1, settings.getToolDiameter() * 0.25));
+        double[] positions = positions(bounds.x, bounds.getMaxX(), positionStep(settings, cellSize));
         double[] lines = positions(-stockRadius, stockRadius, lineSpacing);
 
         int margin = (int) Math.ceil(toolRadius / cellSize) + 1;
@@ -120,17 +128,50 @@ public class RotaryIndexedToolPath extends AbstractToolPath {
         double reach = settings.hasToolReach() ? settings.getToolReach() : Double.POSITIVE_INFINITY;
         double[][] heights = new double[lines.length][positions.length];
         double[] stockTops = new double[lines.length];
+        boolean[][] touching = new boolean[lines.length][positions.length];
         for (int line = 0; line < lines.length; line++) {
             abortIfInterrupted();
             stockTops[line] = stockTopUnderTool(lines[line], stockRadius, toolRadius);
             double row = (lines[line] - originY) / cellSize - 0.5;
-            double lowest = Math.max(0, stockTops[line] - reach);
+            double lowest = Math.max(-PAST_CENTER, stockTops[line] - reach);
             for (int i = 0; i < positions.length; i++) {
                 double column = (positions[i] - originX) / cellSize - 0.5;
-                heights[line][i] = Math.max(lowest, toolTipHeight(grid, columns, rows, column, row, footprint));
+                double toolTip = toolTipHeight(grid, columns, rows, column, row, footprint);
+                heights[line][i] = Math.max(lowest, toolTip);
+                touching[line][i] = toolTip > lowest + EPSILON;
             }
         }
-        return new Side(angle, positions, lines, heights, stockTops);
+
+        double cleaningDistance = Math.max(2 * toolRadius, EPSILON);
+        boolean[][] cut = new boolean[lines.length][positions.length];
+        for (int line = 0; line < lines.length; line++) {
+            for (int i = 0; i < positions.length; i++) {
+                cut[line][i] = heights[line][i] < stockTops[line] - EPSILON
+                        && isNearModel(touching, lines, positions, line, i, cleaningDistance);
+            }
+        }
+        return new Side(angle, positions, lines, heights, cut);
+    }
+
+    private static boolean isNearModel(boolean[][] touching, double[] lines, double[] positions, int line, int position, double distance) {
+        if (touching[line][position]) {
+            return true;
+        }
+        double positionStep = positions.length > 1 ? positions[1] - positions[0] : distance;
+        int window = (int) Math.ceil(distance / positionStep);
+        for (int otherLine = 0; otherLine < lines.length; otherLine++) {
+            double across = lines[otherLine] - lines[line];
+            if (Math.abs(across) > distance) {
+                continue;
+            }
+            for (int other = Math.max(0, position - window); other <= Math.min(positions.length - 1, position + window); other++) {
+                double along = positions[other] - positions[position];
+                if (touching[otherLine][other] && across * across + along * along <= distance * distance) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**
@@ -143,46 +184,29 @@ public class RotaryIndexedToolPath extends AbstractToolPath {
     }
 
     /**
-     * Cuts a side line by line, going back and forth. Along each line only the part below the round
-     * stock is cut, riding over the model where it stands higher. The tool steps straight over to
-     * the next line when it ends where the next line starts, otherwise it lifts out to the safe
-     * height.
+     * Cuts a side line by line, going back and forth. Along each line only the parts that are cut
+     * are followed, riding over the model where it stands higher. The tool follows the model on to
+     * the next part of the line, or of the next line, when that is faster than lifting over to it at
+     * the safe height above the model and plunging back down. It lifts out above the stock only when
+     * a line has nothing to cut.
      */
     private void cutSide(GcodePath gcodePath, Side side, double safeHeight) {
         boolean reverse = false;
         Span previous = null;
         for (int line = 0; line < side.lines.length; line++) {
             abortIfInterrupted();
-            Span span = engagedSpan(side, line, reverse);
-            if (span == null) {
+            List<Span> spans = engagedSpans(side, line, reverse);
+            if (spans.isEmpty()) {
                 if (previous != null) {
                     gcodePath.addSegment(SegmentType.MOVE, height(safeHeight));
                     previous = null;
                 }
                 continue;
             }
-
-            double startHeight = side.heights[line][span.first];
-            if (previous != null && previous.line == line - 1 && previous.last == span.first) {
-                double previousHeight = side.heights[previous.line][previous.last];
-                if (startHeight > previousHeight) {
-                    feed(gcodePath, height(startHeight));
-                }
-                feed(gcodePath, position(side.positions[span.first], side.lines[line], Math.max(startHeight, previousHeight)));
-                feed(gcodePath, height(startHeight));
-            } else {
-                if (previous != null) {
-                    gcodePath.addSegment(SegmentType.MOVE, height(safeHeight));
-                }
-                moveTo(gcodePath, side, line, span.first, safeHeight);
-                gcodePath.addSegment(new Segment(SegmentType.POINT, height(startHeight), null, null, source.getFeedRate()));
+            for (Span span : spans) {
+                cutSpan(gcodePath, side, span, previous, safeHeight);
+                previous = span;
             }
-
-            int direction = span.last >= span.first ? 1 : -1;
-            for (int i = span.first + direction; i != span.last + direction; i += direction) {
-                feed(gcodePath, position(side.positions[i], side.lines[line], side.heights[line][i]));
-            }
-            previous = span;
             reverse = !reverse;
         }
         if (previous != null) {
@@ -190,29 +214,120 @@ public class RotaryIndexedToolPath extends AbstractToolPath {
         }
     }
 
+    private void cutSpan(GcodePath gcodePath, Side side, Span span, Span previous, double safeHeight) {
+        int line = span.line;
+        double startHeight = side.heights[line][span.first];
+        if (previous != null && previous.line >= line - 1) {
+            List<double[]> link = linkPath(side, previous, span);
+            double travelHeight = Math.min(safeHeight, highestBetween(link) + settings.getSafeHeight());
+            if (isFasterToFeed(side, previous, span, link, travelHeight)) {
+                feedLink(gcodePath, side, previous, span, link);
+            } else {
+                gcodePath.addSegment(SegmentType.MOVE, height(travelHeight));
+                gcodePath.addSegment(SegmentType.MOVE, position(side.positions[span.first], side.lines[line], travelHeight));
+                gcodePath.addSegment(new Segment(SegmentType.POINT, height(startHeight), null, null, source.getFeedRate()));
+            }
+        } else {
+            if (previous != null) {
+                gcodePath.addSegment(SegmentType.MOVE, height(safeHeight));
+            }
+            moveTo(gcodePath, side, line, span.first, safeHeight);
+            gcodePath.addSegment(new Segment(SegmentType.POINT, height(startHeight), null, null, source.getFeedRate()));
+        }
+
+        List<double[]> path = surfacePath(side.positions, side.heights[line], span.first, span.last, PATH_TOLERANCE);
+        for (int i = 1; i < path.size(); i++) {
+            feed(gcodePath, position(path.get(i)[0], side.lines[line], path.get(i)[1]));
+        }
+    }
+
     /**
-     * The part of a line where the tool would cut, which is where it goes below the round stock.
-     *
-     * @return the first and last position cut, in the direction the line is cut, or null if the
-     * tool does not cut anywhere along the line
+     * The path along the line of the previous part, from its end to where the next part starts,
+     * high enough to clear the model on both lines so that the tool can step straight over at the end.
      */
-    private static Span engagedSpan(Side side, int line, boolean reverse) {
-        double[] heights = side.heights[line];
-        double top = side.stockTops[line] - EPSILON;
+    private static List<double[]> linkPath(Side side, Span previous, Span span) {
+        double[] heights = new double[side.positions.length];
+        for (int i = Math.min(previous.last, span.first); i <= Math.max(previous.last, span.first); i++) {
+            heights[i] = Math.max(side.heights[previous.line][i], side.heights[span.line][i]);
+        }
+        return surfacePath(side.positions, heights, previous.last, span.first, PATH_TOLERANCE);
+    }
+
+    private static double highestBetween(List<double[]> link) {
+        double highest = Double.NEGATIVE_INFINITY;
+        for (double[] point : link) {
+            highest = Math.max(highest, point[1]);
+        }
+        return highest;
+    }
+
+    /**
+     * Whether following the model to the next part takes less time than lifting over it, which
+     * is mostly the time it takes to plunge back down.
+     */
+    private boolean isFasterToFeed(Side side, Span previous, Span span, List<double[]> link, double travelHeight) {
+        double length = Math.abs(link.getFirst()[1] - side.heights[previous.line][previous.last])
+                + Math.abs(side.lines[span.line] - side.lines[previous.line])
+                + Math.abs(link.getLast()[1] - side.heights[span.line][span.first]);
+        for (int i = 1; i < link.size(); i++) {
+            length += Math.hypot(link.get(i)[0] - link.get(i - 1)[0], link.get(i)[1] - link.get(i - 1)[1]);
+        }
+        double plungeDepth = travelHeight - side.heights[span.line][span.first];
+        return length / Math.max(source.getFeedRate(), 1) <= plungeDepth / Math.max(settings.getPlungeSpeed(), 1);
+    }
+
+    private void feedLink(GcodePath gcodePath, Side side, Span previous, Span span, List<double[]> link) {
+        double previousLine = side.lines[previous.line];
+        if (link.getFirst()[1] > side.heights[previous.line][previous.last]) {
+            feed(gcodePath, height(link.getFirst()[1]));
+        }
+        for (int i = 1; i < link.size(); i++) {
+            feed(gcodePath, position(link.get(i)[0], previousLine, link.get(i)[1]));
+        }
+        if (span.line != previous.line) {
+            feed(gcodePath, position(side.positions[span.first], side.lines[span.line], link.getLast()[1]));
+        }
+        double startHeight = side.heights[span.line][span.first];
+        if (startHeight < link.getLast()[1]) {
+            feed(gcodePath, height(startHeight));
+        }
+    }
+
+    /**
+     * The parts of a line where the tool cuts.
+     *
+     * @return the first and last position of each part, in the direction the line is cut
+     */
+    private static List<Span> engagedSpans(Side side, int line, boolean reverse) {
+        boolean[] cut = side.cut[line];
+        List<Span> spans = new ArrayList<>();
         int first = -1;
         int last = -1;
-        for (int i = 0; i < heights.length; i++) {
-            if (heights[i] < top) {
-                if (first < 0) {
-                    first = i;
-                }
-                last = i;
+        for (int i = 0; i < cut.length; i++) {
+            if (!cut[i]) {
+                continue;
             }
+            if (first >= 0 && i > last + 1) {
+                spans.add(new Span(line, first, last));
+                first = -1;
+            }
+            if (first < 0) {
+                first = i;
+            }
+            last = i;
         }
-        if (first < 0) {
-            return null;
+        if (first >= 0) {
+            spans.add(new Span(line, first, last));
         }
-        return reverse ? new Span(line, last, first) : new Span(line, first, last);
+        if (reverse) {
+            List<Span> reversed = new ArrayList<>(spans.size());
+            for (int i = spans.size() - 1; i >= 0; i--) {
+                Span span = spans.get(i);
+                reversed.add(new Span(line, span.last, span.first));
+            }
+            return reversed;
+        }
+        return spans;
     }
 
     private void moveTo(GcodePath gcodePath, Side side, int line, int position, double safeHeight) {
@@ -255,10 +370,9 @@ public class RotaryIndexedToolPath extends AbstractToolPath {
 
     /**
      * How low the tool tip may go on one side, for each line across the rotary axis and each
-     * position along it, together with the highest the round stock reaches under the tool on each
-     * line.
+     * position along it, together with where the tool cuts.
      */
-    private record Side(double angle, double[] positions, double[] lines, double[][] heights, double[] stockTops) {
+    private record Side(double angle, double[] positions, double[] lines, double[][] heights, boolean[][] cut) {
     }
 
     /**
