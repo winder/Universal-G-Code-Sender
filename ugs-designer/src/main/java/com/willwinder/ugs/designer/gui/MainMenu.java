@@ -21,7 +21,6 @@ package com.willwinder.ugs.designer.gui;
 import com.willwinder.ugs.designer.actions.ClearSelectionAction;
 import com.willwinder.ugs.designer.actions.CopyAction;
 import com.willwinder.ugs.designer.actions.DeleteAction;
-import com.willwinder.ugs.designer.actions.ExportGcodeAction;
 import com.willwinder.ugs.designer.actions.ExportPngAction;
 import com.willwinder.ugs.designer.actions.FlipHorizontallyAction;
 import com.willwinder.ugs.designer.actions.FlipVerticallyAction;
@@ -65,7 +64,6 @@ public class MainMenu extends JMenuBar {
         JMenuItem open = new JMenuItem(new OpenAction());
         JMenuItem save = new JMenuItem(new SaveAction(controller));
         JMenuItem export = new JMenuItem(new ExportPngAction(controller));
-        JMenuItem exportGcode = new JMenuItem(new ExportGcodeAction());
         JMenuItem printDesign = new JMenuItem(new PrintDesignAction());
         JMenuItem quit = new JMenuItem(new QuitAction());
 
@@ -109,7 +107,6 @@ public class MainMenu extends JMenuBar {
         fileMenu.add(save);
         fileMenu.addSeparator();
         fileMenu.add(export);
-        fileMenu.add(exportGcode);
         fileMenu.addSeparator();
         fileMenu.add(printDesign);
         fileMenu.addSeparator();
