@@ -1232,6 +1232,25 @@ public class GrblControllerTest {
         assertEquals(COMM_IDLE, instance.getCommunicatorState());
     }
 
+    @Test
+    public void rawResponseHandlerOnVersionStringAfterSoftResetShouldForgetUnansweredCommands() throws Exception {
+        // Given
+        GrblController instance = initializeAndConnectController(VERSION_GRBL_1_1F);
+        instance.commandSent(new GcodeCommand("G0 X1 Z-6"));
+        instance.commandSent(new GcodeCommand("G0 X2 Z-6"));
+        instance.issueSoftReset();
+
+        // When
+        instance.rawResponseHandler("Grbl " + VERSION_GRBL_1_1F);
+
+        // Then
+        assertFalse(instance.getActiveCommand().isPresent());
+        instance.commandSent(new GcodeCommand("G0 X10 Z5"));
+        instance.rawResponseHandler("ok");
+        assertEquals(10, instance.getCurrentGcodeState().currentPoint.getX(), 0.01);
+        assertEquals(5, instance.getCurrentGcodeState().currentPoint.getZ(), 0.01);
+    }
+
     /**
      * When exiting check mode the controller does a soft reset and sends a new version string. The
      * default behavior is to reset the controller status. But we need it to determine if single

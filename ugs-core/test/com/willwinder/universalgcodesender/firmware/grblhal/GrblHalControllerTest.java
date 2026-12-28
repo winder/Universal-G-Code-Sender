@@ -17,6 +17,7 @@ import com.willwinder.universalgcodesender.model.Position;
 import com.willwinder.universalgcodesender.model.Unit;
 import com.willwinder.universalgcodesender.model.UnitUtils.Units;
 import com.willwinder.universalgcodesender.model.UnitValue;
+import com.willwinder.universalgcodesender.types.GcodeCommand;
 import com.willwinder.universalgcodesender.types.ProbeGcodeCommand;
 import org.assertj.core.api.Assertions;
 import org.junit.Before;
@@ -131,6 +132,22 @@ public class GrblHalControllerTest {
         controller.rawResponseListener("GrblHAL 1.1f ['$' or '$HELP' for help]");
 
         Assertions.assertThat(controller.getControllerStatus().getState()).isEqualTo(ControllerState.CONNECTING);
+    }
+
+    @Test
+    public void rawResponseListener_shouldForgetUnansweredCommandsOnAWelcomeMessageAfterSoftReset() throws Exception {
+        initialized();
+        controller.commandSent(new GcodeCommand("G0 X1 Z-6"));
+        controller.commandSent(new GcodeCommand("G0 X2 Z-6"));
+        controller.issueSoftReset();
+
+        controller.rawResponseListener("GrblHAL 1.1f ['$' or '$HELP' for help]");
+
+        Assertions.assertThat(controller.getActiveCommand()).isEmpty();
+        controller.commandSent(new GcodeCommand("G0 X10 Z5"));
+        controller.rawResponseListener("ok");
+        Assertions.assertThat(controller.getCurrentGcodeState().currentPoint)
+                .isEqualTo(new Position(10, Double.NaN, 5, Units.MM));
     }
 
     @Test

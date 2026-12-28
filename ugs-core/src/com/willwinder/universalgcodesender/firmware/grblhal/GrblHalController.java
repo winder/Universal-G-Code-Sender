@@ -173,6 +173,7 @@ public class GrblHalController extends AbstractController {
             cancelCommands();
             resetBuffers();
         }
+        clearActiveCommands();
 
         setControllerState(ControllerState.CONNECTING);
         if (initializer.isInitialized()) {

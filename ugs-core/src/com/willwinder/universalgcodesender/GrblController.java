@@ -157,6 +157,7 @@ public class GrblController extends AbstractController {
             cancelCommands();
             resetBuffers();
         }
+        clearActiveCommands();
 
         setControllerState(ControllerState.CONNECTING);
         if (initializer.isInitialized()) {
