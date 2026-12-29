@@ -35,7 +35,9 @@ public class CenterCameraAction extends BaseAction {
 
     public CenterCameraAction() {
         super(null, Localization.getString("platform.visualizer.centerCamera"),
-                Localization.getString("actions.category.visualizer"), ICON);
+                Localization.getString("actions.category.view"), ICON);
+        setMenuVisible(true);
+        setMenuOrder(210);
     }
 
     @Override

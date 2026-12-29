@@ -18,7 +18,9 @@
  */
 package com.willwinder.universalgcodesender.fx.actions;
 
+import com.willwinder.ugs.designer.io.DesignFileImporter;
 import com.willwinder.universalgcodesender.fx.helper.FileChooserHelper;
+import com.willwinder.universalgcodesender.fx.model.UgsdWorkspaceContext;
 import com.willwinder.universalgcodesender.fx.service.WorkspaceManager;
 import com.willwinder.universalgcodesender.services.LookupService;
 import com.willwinder.universalgcodesender.i18n.Localization;
@@ -32,10 +34,17 @@ import javafx.stage.FileChooser;
 import javafx.stage.Window;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.stream.Stream;
 
 public class OpenFileAction extends BaseAction {
 
     private static final String ICON_BASE = "icons/open.svg";
+    private static final List<String> GCODE_PATTERNS = List.of("*.nc", "*.txt", "*.gcode", "*.ngc");
+    private static final String DESIGN_EXTENSION = "ugsd";
+    private static final String DESIGN_PATTERN = "*." + DESIGN_EXTENSION;
     private final BackendAPI backend;
 
     public OpenFileAction() {
@@ -60,20 +69,71 @@ public class OpenFileAction extends BaseAction {
         FileChooser fileChooser = new FileChooser();
         fileChooser.setTitle("Open Resource File");
         fileChooser.setInitialDirectory(FileChooserHelper.resolveInitialDirectory(backend.getSettings().getLastWorkingDirectory()));
-        fileChooser.getExtensionFilters().addAll(
-                new FileChooser.ExtensionFilter("All supported files", "*.nc", "*.txt", "*.gcode", "*.ngc", "*.ugsd"),
-                new FileChooser.ExtensionFilter("Gcode files", "*.nc", "*.txt", "*.gcode", "*.ngc"),
-                new FileChooser.ExtensionFilter("UGS design files", "*.ugsd"));
+        fileChooser.getExtensionFilters().addAll(createExtensionFilters());
 
         Window window = ((Node) event.getSource()).getScene().getWindow();
 
         File selectedFile = fileChooser.showOpenDialog(window);
-        if (selectedFile != null) {
-            try {
-                WorkspaceManager.getInstance().open(selectedFile);
-            } catch (Exception e) {
-                throw new RuntimeException(e);
-            }
+        if (selectedFile == null) {
+            return;
         }
+
+        try {
+            if (isImportedFile(selectedFile)) {
+                importToDesign(window, selectedFile);
+            } else {
+                WorkspaceManager.getInstance().open(selectedFile);
+            }
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    static List<FileChooser.ExtensionFilter> createExtensionFilters() {
+        List<FileChooser.ExtensionFilter> importFilters = importFormats()
+                .map(format -> new FileChooser.ExtensionFilter(format.description(), patterns(format.extensions().stream())))
+                .toList();
+        List<String> allPatterns = Stream.concat(
+                        Stream.concat(GCODE_PATTERNS.stream(), Stream.of(DESIGN_PATTERN)),
+                        importFilters.stream().flatMap(filter -> filter.getExtensions().stream()))
+                .toList();
+
+        List<FileChooser.ExtensionFilter> filters = new ArrayList<>();
+        filters.add(new FileChooser.ExtensionFilter("All supported files", allPatterns));
+        filters.add(new FileChooser.ExtensionFilter("Gcode files", GCODE_PATTERNS));
+        filters.add(new FileChooser.ExtensionFilter("UGS design files", DESIGN_PATTERN));
+        filters.addAll(importFilters);
+        return filters;
+    }
+
+    /**
+     * A design file is opened as a workspace of its own, every other format the designer reads
+     * is imported into a design.
+     */
+    static boolean isImportedFile(File file) {
+        String name = file.getName().toLowerCase(Locale.ROOT);
+        return importFormats()
+                .flatMap(format -> format.extensions().stream())
+                .anyMatch(extension -> name.endsWith("." + extension));
+    }
+
+    private static Stream<DesignFileImporter.FileFormat> importFormats() {
+        return DesignFileImporter.FILE_FORMATS.stream()
+                .filter(format -> !format.extensions().contains(DESIGN_EXTENSION));
+    }
+
+    private static List<String> patterns(Stream<String> extensions) {
+        return extensions.map(extension -> "*." + extension).toList();
+    }
+
+    private static void importToDesign(Window window, File file) throws Exception {
+        WorkspaceManager workspaceManager = WorkspaceManager.getInstance();
+        boolean designIsOpen = workspaceManager.getActiveWorkspace()
+                .filter(UgsdWorkspaceContext.class::isInstance)
+                .isPresent();
+        if (!designIsOpen) {
+            workspaceManager.setWorkspace(new UgsdWorkspaceContext(null));
+        }
+        DesignImportAction.importFile(window, file);
     }
 }

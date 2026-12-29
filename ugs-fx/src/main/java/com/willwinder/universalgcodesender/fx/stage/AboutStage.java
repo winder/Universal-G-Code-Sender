@@ -21,6 +21,7 @@ package com.willwinder.universalgcodesender.fx.stage;
 import com.willwinder.universalgcodesender.fx.component.ButtonBox;
 import com.willwinder.universalgcodesender.fx.helper.BrowserHelper;
 import com.willwinder.universalgcodesender.fx.helper.SvgLoader;
+import com.willwinder.universalgcodesender.fx.model.ScreenSize;
 import com.willwinder.universalgcodesender.fx.service.InMemoryLogHandler;
 import com.willwinder.universalgcodesender.fx.service.VisualizerService;
 import com.willwinder.universalgcodesender.i18n.Localization;
@@ -32,6 +33,7 @@ import javafx.beans.binding.StringBinding;
 import javafx.beans.property.ReadOnlyStringProperty;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.geometry.Rectangle2D;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Hyperlink;
@@ -39,6 +41,8 @@ import javafx.scene.control.Label;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TextArea;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.Clipboard;
@@ -62,10 +66,12 @@ public class AboutStage extends Stage {
     private static final String WEBSITE_URL = "https://universalgcodesender.com";
     private static final String APPLICATION_NAME = "Universal G-code Sender";
     private static final int LOGO_SIZE = 64;
+    private static final double SCREEN_SIZE_BUTTON_WIDTH = 260;
 
     private final InMemoryLogHandler logHandler = InMemoryLogHandler.getInstance();
     private final TextArea logTextArea = new TextArea();
     private final Consumer<String> logListener = entry -> Platform.runLater(() -> logTextArea.appendText(entry));
+    private Rectangle2D originalBounds;
 
     public AboutStage(Window owner) {
         initModality(Modality.NONE);
@@ -78,6 +84,7 @@ public class AboutStage extends Stage {
         tabPane.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
         tabPane.getTabs().add(new Tab(Localization.getString("actions.openAbout"), createAboutPane()));
         tabPane.getTabs().add(new Tab(Localization.getString("about.log"), createLogPane()));
+        tabPane.getTabs().add(new Tab(Localization.getString("about.testing"), createTestingPane()));
 
         Button closeButton = new Button(Localization.getString("close"));
         closeButton.setCancelButton(true);
@@ -192,6 +199,67 @@ public class AboutStage extends Stage {
         logPane.setCenter(logTextArea);
         logPane.setBottom(buttons);
         return logPane;
+    }
+
+    private VBox createTestingPane() {
+        Label description = new Label(Localization.getString("about.testing.description"));
+        description.setWrapText(true);
+
+        ToggleGroup screenSizes = new ToggleGroup();
+        VBox buttons = new VBox(6);
+        for (ScreenSize screenSize : ScreenSize.values()) {
+            ToggleButton button = new ToggleButton(screenSize.toString());
+            button.setUserData(screenSize);
+            button.setToggleGroup(screenSizes);
+            button.setMaxWidth(Double.MAX_VALUE);
+            buttons.getChildren().add(button);
+        }
+        buttons.setMaxWidth(SCREEN_SIZE_BUTTON_WIDTH);
+        screenSizes.selectedToggleProperty().addListener((_, _, selected) ->
+                applyScreenSize(selected == null ? null : (ScreenSize) selected.getUserData()));
+
+        VBox testingPane = new VBox(16, description, buttons);
+        testingPane.setPadding(new Insets(20));
+        return testingPane;
+    }
+
+    private void applyScreenSize(ScreenSize screenSize) {
+        Stage window = findMainWindow();
+        if (window == null) {
+            return;
+        }
+        if (originalBounds == null) {
+            originalBounds = new Rectangle2D(window.getX(), window.getY(), window.getWidth(), window.getHeight());
+        }
+
+        window.setMaximized(false);
+        window.setFullScreen(false);
+        if (screenSize == null) {
+            window.setX(originalBounds.getMinX());
+            window.setY(originalBounds.getMinY());
+            window.setWidth(originalBounds.getWidth());
+            window.setHeight(originalBounds.getHeight());
+            originalBounds = null;
+        } else {
+            window.setWidth(screenSize.getWidth());
+            window.setHeight(screenSize.getHeight());
+        }
+    }
+
+    /**
+     * The owner is missing when the dialog is opened from a menu that is not part of a scene, so
+     * the main window is then the one showing that no other window belongs to.
+     */
+    private Stage findMainWindow() {
+        if (getOwner() instanceof Stage owner) {
+            return owner;
+        }
+        return Window.getWindows().stream()
+                .filter(Stage.class::isInstance)
+                .map(Stage.class::cast)
+                .filter(stage -> stage != this && stage.getOwner() == null)
+                .findFirst()
+                .orElse(null);
     }
 
     private void copyLogToClipboard() {

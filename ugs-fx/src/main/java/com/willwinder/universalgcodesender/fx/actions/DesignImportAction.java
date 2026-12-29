@@ -73,11 +73,22 @@ public class DesignImportAction extends BaseAction {
             return;
         }
 
+        importFile(owner, file);
+    }
+
+    /**
+     * Imports the file into the current design.
+     *
+     * @param owner the window to show an error over if the file can not be imported
+     * @param file  the file to import
+     */
+    public static void importFile(Window owner, File file) {
+        Settings settings = LookupService.lookup(BackendAPI.class).getSettings();
         settings.setLastWorkingDirectory(file.getParent());
         ThreadHelper.invokeLater(() -> importFile(owner, settings, file));
     }
 
-    private void importFile(Window owner, Settings settings, File file) {
+    private static void importFile(Window owner, Settings settings, File file) {
         try {
             if (DesignFileImporter.isRasterFile(file)) {
                 Raster raster = new Raster(file);

@@ -59,6 +59,7 @@ import com.willwinder.universalgcodesender.model.events.FileStateEvent;
 import com.willwinder.universalgcodesender.services.LookupService;
 import javafx.animation.AnimationTimer;
 import javafx.application.Platform;
+import javafx.beans.binding.Bindings;
 import javafx.beans.value.ChangeListener;
 import javafx.collections.ListChangeListener;
 import javafx.geometry.Pos;
@@ -332,8 +333,9 @@ public class VisualizerPane extends Pane {
 
         DesignToolPalette toolPalette = new DesignToolPalette(VisualizerToolbar.BUTTON_SIZE);
         toolPalette.setLayoutX(LEFT_MARGIN);
-        toolPalette.layoutYProperty().bind(orientationToolbar.layoutYProperty()
-                .add(orientationToolbar.heightProperty()).add(TOOL_PALETTE_GAP));
+        toolPalette.layoutYProperty().bind(Bindings.when(orientationToolbar.visibleProperty())
+                .then(orientationToolbar.layoutYProperty().add(orientationToolbar.heightProperty()).add(TOOL_PALETTE_GAP))
+                .otherwise(orientationToolbar.layoutYProperty()));
 
         ToolButton toolButton = new ToolButton();
         ProgramToolsButton programToolsButton = new ProgramToolsButton();
@@ -348,6 +350,16 @@ public class VisualizerPane extends Pane {
         bottomBar.setPickOnBounds(false);
         bottomBar.setLayoutX(LEFT_MARGIN);
         bottomBar.layoutYProperty().bind(heightProperty().subtract(bottomBar.heightProperty()).subtract(20));
+
+        // On a low screen the tool palette would run into the bottom bar, so the orientation
+        // buttons give way to it. They stay reachable as actions in the view menu.
+        orientationToolbar.visibleProperty().bind(Bindings.createBooleanBinding(() -> {
+                    double paletteHeight = toolPalette.isVisible() ? toolPalette.getHeight() + TOOL_PALETTE_GAP : 0;
+                    return orientationToolbar.getLayoutY() + orientationToolbar.getHeight() + TOOL_PALETTE_GAP + paletteHeight
+                            <= bottomBar.getLayoutY();
+                },
+                orientationToolbar.heightProperty(), toolPalette.heightProperty(), toolPalette.visibleProperty(),
+                bottomBar.layoutYProperty()));
 
         getChildren().addAll(orientationToolbar, viewToolbar, toolPalette, bottomBar);
     }

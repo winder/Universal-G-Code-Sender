@@ -31,7 +31,9 @@ public class DesignToggleSnapAction extends BaseAction {
 
     public DesignToggleSnapAction() {
         super(Localization.getString("platform.designer.toggleSnapping"), Localization.getString("platform.designer.toggleSnapping"),
-                Localization.getString("actions.category.designer"), ICON);
+                Localization.getString("actions.category.view"), ICON);
+        setMenuVisible(true);
+        setMenuOrder(220);
         selectedProperty().bindBidirectional(VisualizerSettings.getInstance().designSnapEnabledProperty());
     }
 
