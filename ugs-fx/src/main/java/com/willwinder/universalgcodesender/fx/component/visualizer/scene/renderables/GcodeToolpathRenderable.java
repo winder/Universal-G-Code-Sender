@@ -44,7 +44,7 @@ import com.willwinder.universalgcodesender.utils.ThreadHelper;
 import javafx.application.Platform;
 import javafx.beans.InvalidationListener;
 import javafx.beans.property.ReadOnlyBooleanProperty;
-import javafx.beans.property.StringProperty;
+import javafx.beans.property.Property;
 import javafx.beans.value.ChangeListener;
 import javafx.scene.paint.Color;
 
@@ -273,7 +273,7 @@ public final class GcodeToolpathRenderable implements Renderable, WorkspaceManag
         return LookupService.lookup(BackendAPI.class).getGcodeFile();
     }
 
-    private static List<StringProperty> paletteProperties() {
+    private static List<Property<?>> paletteProperties() {
         VisualizerSettings settings = VisualizerSettings.getInstance();
         return List.of(
                 settings.colorRapidProperty(),
@@ -282,7 +282,8 @@ public final class GcodeToolpathRenderable implements Renderable, WorkspaceManag
                 settings.colorFeedMinProperty(),
                 settings.colorFeedMaxProperty(),
                 settings.colorSpindleMinProperty(),
-                settings.colorSpindleMaxProperty());
+                settings.colorSpindleMaxProperty(),
+                settings.shadeGcodeModelProperty());
     }
 
     private void requestRender() {

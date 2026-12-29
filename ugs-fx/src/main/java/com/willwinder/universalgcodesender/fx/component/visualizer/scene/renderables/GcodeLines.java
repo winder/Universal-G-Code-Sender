@@ -48,6 +48,14 @@ import static com.willwinder.universalgcodesender.fx.helper.Colors.interpolate;
  */
 public final class GcodeLines {
     private static final double ARC_TOLERANCE = 0.02;
+    private static final double MIN_SHADED_LENGTH = 1e-9;
+    private static final Position UP = new Position(0, 0, 1);
+    private static final double AMBIENT_LIGHT = 0.45;
+    // The light comes from above, in front and to the right of the work, as a vector of length one
+    private static final double LIGHT_X = 0.35;
+    private static final double LIGHT_Y = -0.45;
+    private static final double LIGHT_Z = 0.821;
+    private static final double LEVEL_BRIGHTNESS = AMBIENT_LIGHT + (1 - AMBIENT_LIGHT) * wrappedLight(LIGHT_Z);
 
     private GcodeLines() {
     }
@@ -60,7 +68,7 @@ public final class GcodeLines {
      * the vertices can be built on a background thread without touching the settings properties.
      */
     public record Palette(Color rapid, Color arc, Color plunge, Color feedMin, Color feedMax,
-                          Color spindleMin, Color spindleMax) {
+                          Color spindleMin, Color spindleMax, boolean shaded) {
         public static Palette fromSettings() {
             VisualizerSettings settings = VisualizerSettings.getInstance();
             return new Palette(
@@ -70,7 +78,8 @@ public final class GcodeLines {
                     Color.web(settings.colorFeedMinProperty().getValue()),
                     Color.web(settings.colorFeedMaxProperty().getValue()),
                     Color.web(settings.colorSpindleMinProperty().getValue()),
-                    Color.web(settings.colorSpindleMaxProperty().getValue()));
+                    Color.web(settings.colorSpindleMaxProperty().getValue()),
+                    settings.shadeGcodeModelProperty().get());
         }
     }
 
@@ -143,6 +152,9 @@ public final class GcodeLines {
             Position start = cartesian.getStart().getPositionIn(UnitUtils.Units.MM);
             Position end = cartesian.getEnd().getPositionIn(UnitUtils.Units.MM);
             Color color = color(cartesian, program, palette);
+            if (palette.shaded() && !cartesian.isFastTraverse()) {
+                color = shaded(color, brightness(start, end, toolAxis(segment.getEnd())));
+            }
             int commandNumber = cartesian.getLineNumber();
             maxCommandNumber = Math.max(maxCommandNumber, commandNumber);
 
@@ -184,6 +196,61 @@ public final class GcodeLines {
                 ? palette.spindleMax()
                 : interpolate(palette.spindleMin(), palette.spindleMax(), Math.max(spindleSpeed, 0.1) / maxSpindleSpeed);
         return blend(spindle, feed);
+    }
+
+    /**
+     * The direction the tool points away from the work at the position, which is straight up
+     * unless a rotary axis has turned the work.
+     */
+    private static Position toolAxis(Position position) {
+        if (!position.hasRotation()) {
+            return UP;
+        }
+        return new Position(0, 0, 1, position.getA(), position.getB(), position.getC(), position.getUnits()).getCartesian();
+    }
+
+    /**
+     * How brightly a cutting move is drawn, from 0 to 1. A program finishing a surface is a mass
+     * of lines in one colour, so each line is lit as the surface it runs along: the surface is
+     * taken to face the tool as far as the direction of the line allows. A level surface is as
+     * bright as an unshaded line, which keeps flat programs in the colours of the settings.
+     */
+    static double brightness(Position start, Position end, Position toolAxis) {
+        double tx = end.getX() - start.getX();
+        double ty = end.getY() - start.getY();
+        double tz = end.getZ() - start.getZ();
+        double length = Math.sqrt(tx * tx + ty * ty + tz * tz);
+        if (length < MIN_SHADED_LENGTH) {
+            return 1;
+        }
+        tx /= length;
+        ty /= length;
+        tz /= length;
+
+        double along = toolAxis.getX() * tx + toolAxis.getY() * ty + toolAxis.getZ() * tz;
+        double nx = toolAxis.getX() - along * tx;
+        double ny = toolAxis.getY() - along * ty;
+        double nz = toolAxis.getZ() - along * tz;
+        double normalLength = Math.sqrt(nx * nx + ny * ny + nz * nz);
+        if (normalLength < MIN_SHADED_LENGTH) {
+            return 1;
+        }
+
+        double light = wrappedLight((nx * LIGHT_X + ny * LIGHT_Y + nz * LIGHT_Z) / normalLength);
+        return Math.min(1, (AMBIENT_LIGHT + (1 - AMBIENT_LIGHT) * light) / LEVEL_BRIGHTNESS);
+    }
+
+    /**
+     * Lets the light reach around to the side facing away from it, so the shading fades all the
+     * way around the work instead of leaving that half evenly dark.
+     */
+    private static double wrappedLight(double facing) {
+        return 0.5 + 0.5 * facing;
+    }
+
+    private static Color shaded(Color color, double brightness) {
+        return new Color(color.getRed() * brightness, color.getGreen() * brightness, color.getBlue() * brightness,
+                color.getOpacity());
     }
 
     private static double zeroIfNaN(double value) {

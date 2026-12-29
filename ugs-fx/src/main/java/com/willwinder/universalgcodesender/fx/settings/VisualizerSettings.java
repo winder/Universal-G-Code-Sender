@@ -67,6 +67,7 @@ public class VisualizerSettings {
     private static final String SHOW_GCODE_MODEL = "showGcodeModel";
     private static final String SHOW_RULER = "showRuler";
     private static final String SHOW_GRID = "showGrid";
+    private static final String SHADE_GCODE_MODEL = "shadeGcodeModel";
     private static final String SHOW_AXES = "showAxes";
     private static final String SHOW_DESIGN = "showDesign";
     private static final String DESIGN_SNAP_ENABLED = "design.snap.enabled";
@@ -134,6 +135,7 @@ public class VisualizerSettings {
     private final BooleanProperty showGcodeModel = new SimpleBooleanProperty(loadBoolean(SHOW_GCODE_MODEL, true));
     private final BooleanProperty showRuler = new SimpleBooleanProperty(loadBoolean(SHOW_RULER, true));
     private final BooleanProperty showGrid = new SimpleBooleanProperty(loadBoolean(SHOW_GRID, true));
+    private final BooleanProperty shadeGcodeModel = new SimpleBooleanProperty(loadBoolean(SHADE_GCODE_MODEL, true));
     private final BooleanProperty showAxes = new SimpleBooleanProperty(loadBoolean(SHOW_AXES, true));
     private final BooleanProperty showDesign = new SimpleBooleanProperty(loadBoolean(SHOW_DESIGN, true));
     private final BooleanProperty designSnapEnabled = new SimpleBooleanProperty(loadBoolean(DESIGN_SNAP_ENABLED, true));
@@ -187,6 +189,7 @@ public class VisualizerSettings {
         showGcodeModel.addListener((obs, oldVal, newVal) -> saveBoolean(SHOW_GCODE_MODEL, newVal));
         showRuler.addListener((obs, oldVal, newVal) -> saveBoolean(SHOW_RULER, newVal));
         showGrid.addListener((obs, oldVal, newVal) -> saveBoolean(SHOW_GRID, newVal));
+        shadeGcodeModel.addListener((_, _, newValue) -> saveBoolean(SHADE_GCODE_MODEL, newValue));
         showAxes.addListener((obs, oldVal, newVal) -> saveBoolean(SHOW_AXES, newVal));
         showDesign.addListener((obs, oldVal, newVal) -> saveBoolean(SHOW_DESIGN, newVal));
         showTool.addListener((obs, oldVal, newVal) -> saveBoolean(SHOW_TOOL, newVal));
@@ -363,6 +366,13 @@ public class VisualizerSettings {
 
     public BooleanProperty showGridProperty() {
         return showGrid;
+    }
+
+    /**
+     * Whether the cutting moves of the toolpath are lit to bring out the shape they carve.
+     */
+    public BooleanProperty shadeGcodeModelProperty() {
+        return shadeGcodeModel;
     }
 
     public BooleanProperty showAxesProperty() {
