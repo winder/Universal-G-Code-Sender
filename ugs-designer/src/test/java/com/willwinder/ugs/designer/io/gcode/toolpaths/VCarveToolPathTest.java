@@ -33,6 +33,7 @@ import org.junit.Test;
 
 import java.awt.geom.Area;
 import java.awt.geom.Ellipse2D;
+import java.awt.geom.Rectangle2D;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
@@ -219,6 +220,30 @@ public class VCarveToolPathTest {
     }
 
     @Test
+    public void appendGcodePath_shouldLiftTheToolBetweenNarrowPockets() {
+        // Reaching 3mm to each side leaves a pocket only 2mm wide within each of the strokes, which
+        // is narrower than the bit is at that depth
+        Settings settings = createSettings(90);
+        Area strokes = new Area(new Rectangle2D.Double(0, 0, 20, 8));
+        strokes.add(new Area(new Rectangle2D.Double(0, 20, 20, 8)));
+        VCarveToolPath toolPath = new VCarveToolPath(settings, new Path(strokes));
+        toolPath.setTargetDepth(3);
+
+        List<Segment> segments = toolPath.toGcodePath().getSegments();
+
+        double y = 0;
+        for (Segment segment : segments) {
+            if (segment.getType() == SegmentType.SEAM || !segment.getPoint().hasY()) {
+                continue;
+            }
+            double nextY = segment.getPoint().getY();
+            assertFalse("The tool cut between the strokes when moving to " + segment.getPoint(),
+                    segment.getType() == SegmentType.LINE && (y < 14) != (nextY < 14));
+            y = nextY;
+        }
+    }
+
+    @Test
     public void appendGcodePath_shouldRetractToSafeHeightBeforeCarving() {
         Settings settings = createSettings(90);
         settings.setSafeHeight(4);
@@ -231,7 +256,7 @@ public class VCarveToolPathTest {
 
         assertFalse("The tool has to be lifted over the material", moves.isEmpty());
         assertEquals("The first move should go to the safe height", 4,
-                moves.get(0).getPoint().getAxis(Axis.Z), 0.001);
+                moves.getFirst().getPoint().getAxis(Axis.Z), 0.001);
     }
 
     private static Rectangle createRectangle(double width, double height) {

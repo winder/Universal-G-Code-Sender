@@ -39,7 +39,33 @@ public class ToolPathUtilsTest {
 
         List<List<PartialPosition>> coordinateList = new ArrayList<>();
         addGeometriesToCoordinatesList(shell, geometries, coordinateList, 0);
-        assertEquals(3, coordinateList.size());
+        assertEquals(4, coordinateList.size());
+    }
+
+    @Test
+    public void addGeometriesToCoordinatesList_shouldSeparateGeometriesThatOnlyTouchTheShell() {
+        Area area = new Area(new Rectangle2D.Double(0, 0, 10, 10));
+        area.add(new Area(new Rectangle2D.Double(20, 0, 10, 10)));
+        Geometry shell = convertAreaToGeometry(area, new GeometryFactory(), 0.1);
+        List<Geometry> geometries = List.of(
+                ((Polygon) shell.getGeometryN(0)).getExteriorRing(),
+                ((Polygon) shell.getGeometryN(1)).getExteriorRing());
+
+        List<List<PartialPosition>> coordinateList = new ArrayList<>();
+        addGeometriesToCoordinatesList(shell, geometries, coordinateList, 0);
+
+        assertEquals(2, coordinateList.size());
+    }
+
+    @Test
+    public void addGeometriesToCoordinatesList_shouldJoinGeometriesWithinTheShell() {
+        Geometry shell = convertAreaToGeometry(new Area(new Rectangle2D.Double(0, 0, 10, 10)), new GeometryFactory(), 0.1);
+        List<Geometry> geometries = bufferAndCollectGeometries(shell, 0, 2, 0.5, 0.1);
+
+        List<List<PartialPosition>> coordinateList = new ArrayList<>();
+        addGeometriesToCoordinatesList(shell, geometries, coordinateList, 0);
+
+        assertEquals(1, coordinateList.size());
     }
 
     @Test

@@ -123,8 +123,7 @@ public class VCarveToolPath extends AbstractToolPath {
         List<Geometry> rings = ToolPathUtils.bufferAndCollectGeometries(core, 0, cuttingDiameter, stepOver, settings.getFlatnessPrecision());
         rings.sort(new GeometrySizeComparator());
 
-        Geometry shell = core.buffer(-cuttingDiameter / 2d);
-        ToolPathUtils.addGeometriesToCoordinatesList(shell, rings, coordinateList, getTargetDepth(), source.getDirection() == Direction.CLIMB);
+        ToolPathUtils.addGeometriesToCoordinatesList(core, rings, coordinateList, getTargetDepth(), source.getDirection() == Direction.CLIMB);
     }
 
     /**
@@ -139,7 +138,7 @@ public class VCarveToolPath extends AbstractToolPath {
     }
 
     private static double clampedStepOver(Settings settings) {
-        return Math.min(Math.max(0.01, Math.abs(settings.getToolStepOver())), 1.0);
+        return Math.clamp(Math.abs(settings.getToolStepOver()), 0.01, 1.0);
     }
 
     private static void addCarve(List<List<PartialPosition>> coordinateList, List<PartialPosition> carve) {
