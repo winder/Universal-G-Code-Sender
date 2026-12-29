@@ -21,20 +21,29 @@ package com.willwinder.universalgcodesender.fx.component.jog;
 import com.willwinder.universalgcodesender.services.LookupService;
 import com.willwinder.universalgcodesender.i18n.Localization;
 import com.willwinder.universalgcodesender.listeners.ControllerState;
+import com.willwinder.universalgcodesender.model.Axis;
 import com.willwinder.universalgcodesender.model.BackendAPI;
 import com.willwinder.universalgcodesender.model.UGSEvent;
 import com.willwinder.universalgcodesender.model.events.ControllerStateEvent;
+import com.willwinder.universalgcodesender.model.events.ControllerStatusEvent;
 import com.willwinder.universalgcodesender.model.events.SettingChangedEvent;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
+import java.util.Arrays;
+import java.util.Set;
+import java.util.stream.Collectors;
+
 public class JogPane extends BorderPane {
+    private static final int SETTING_FIELD_WIDTH = 120;
     private final DirectionalPadPane directionalPadPane;
     private final BackendAPI backend;
 
@@ -43,6 +52,9 @@ public class JogPane extends BorderPane {
     private final ComboBox<Integer> feedRate;
     private final ComboBox<Double> stepSizeXY;
     private final ComboBox<Double> stepSizeZ;
+    private final ComboBox<Double> stepSizeABC;
+    private final HBox stepSizeZRow;
+    private final HBox stepSizeABCRow;
 
     public JogPane() {
         setPadding(new Insets(10, 10, 10, 10));
@@ -54,20 +66,12 @@ public class JogPane extends BorderPane {
         directionalPadPane.setDisable(!backend.isConnected());
         setCenter(directionalPadPane);
 
-        HBox settings = new HBox();
-        settings.setPadding(new Insets(10, 10, 10, 10));
-        settings.setSpacing(10);
-
         feedRate = new ComboBox<>(FEED_RATES);
         feedRate.setEditable(true);
         feedRate.setValue((int) Math.round(backend.getSettings().getJogFeedRate()));
         feedRate.valueProperty().addListener((observable, oldValue, newValue) -> backend.getSettings().setJogFeedRate(newValue));
         feedRate.setConverter(new IntegerStringConverter());
         feedRate.setDisable(!backend.isConnected());
-        Label label = new Label(Localization.getString("platform.plugin.jog.feedRate"));
-        label.setLabelFor(feedRate);
-        label.disableProperty().bind(feedRate.disabledProperty());
-        settings.getChildren().add(new VBox(5, label, feedRate));
 
         stepSizeXY = new ComboBox<>(STEP_SIZES);
         stepSizeXY.setEditable(true);
@@ -75,10 +79,6 @@ public class JogPane extends BorderPane {
         stepSizeXY.valueProperty().addListener((observable, oldValue, newValue) -> backend.getSettings().setManualModeStepSize(newValue));
         stepSizeXY.setConverter(new DoubleStringConverter());
         stepSizeXY.setDisable(!backend.isConnected());
-        label = new Label(Localization.getString("platform.plugin.jog.stepSize"));
-        label.setLabelFor(stepSizeXY);
-        label.disableProperty().bind(stepSizeXY.disabledProperty());
-        settings.getChildren().add(new VBox(5, label, stepSizeXY));
 
         stepSizeZ = new ComboBox<>(STEP_SIZES);
         stepSizeZ.setEditable(true);
@@ -86,15 +86,42 @@ public class JogPane extends BorderPane {
         stepSizeZ.valueProperty().addListener((observable, oldValue, newValue) -> backend.getSettings().setZJogStepSize(newValue));
         stepSizeZ.setConverter(new DoubleStringConverter());
         stepSizeZ.setDisable(!backend.isConnected());
-        label = new Label(Localization.getString("platform.plugin.jog.stepSizeZ"));
-        label.setLabelFor(stepSizeZ);
-        label.disableProperty().bind(stepSizeZ.disabledProperty());
-        settings.getChildren().add(new VBox(5, label, stepSizeZ));
 
+        stepSizeABC = new ComboBox<>(STEP_SIZES);
+        stepSizeABC.setEditable(true);
+        stepSizeABC.setValue(backend.getSettings().getABCJogStepSize());
+        stepSizeABC.valueProperty().addListener((_, _, newValue) -> backend.getSettings().setABCJogStepSize(newValue));
+        stepSizeABC.setConverter(new DoubleStringConverter());
+        stepSizeABC.setDisable(!backend.isConnected());
+
+        HBox feedRateRow = createSettingRow("platform.plugin.jog.feedRate", feedRate);
+        HBox stepSizeXYRow = createSettingRow("platform.plugin.jog.stepSize", stepSizeXY);
+        stepSizeZRow = createSettingRow("platform.plugin.jog.stepSizeZ", stepSizeZ);
+        stepSizeABCRow = createSettingRow("platform.plugin.jog.stepSizeABC", stepSizeABC);
+
+        VBox settings = new VBox(5, feedRateRow, stepSizeXYRow, stepSizeZRow, stepSizeABCRow);
+        settings.setPadding(new Insets(10, 0, 0, 0));
         setBottom(settings);
+        updateVisibleAxes(backend.isConnected());
 
         VerticalPad verticalPadPane = new VerticalPad();
         verticalPadPane.setDisable(!backend.isConnected());
+    }
+
+    private static HBox createSettingRow(String labelKey, ComboBox<?> comboBox) {
+        Label label = new Label(Localization.getString(labelKey));
+        label.setLabelFor(comboBox);
+        label.disableProperty().bind(comboBox.disabledProperty());
+        label.setMaxWidth(Double.MAX_VALUE);
+        label.setAlignment(Pos.CENTER_RIGHT);
+        HBox.setHgrow(label, Priority.ALWAYS);
+
+        comboBox.setPrefWidth(SETTING_FIELD_WIDTH);
+        comboBox.setMinWidth(SETTING_FIELD_WIDTH);
+
+        HBox row = new HBox(10, label, comboBox);
+        row.setAlignment(Pos.CENTER_LEFT);
+        return row;
     }
 
     private void onEvent(UGSEvent event) {
@@ -105,10 +132,34 @@ public class JogPane extends BorderPane {
             feedRate.setDisable(canJog);
             stepSizeXY.setDisable(canJog);
             stepSizeZ.setDisable(canJog);
+            stepSizeABC.setDisable(canJog);
+            // The backend sends the disconnected event before it has closed the connection
+            updateVisibleAxes(backend.isConnected() && controllerStateEvent.getState() != ControllerState.DISCONNECTED);
+        } else if (event instanceof ControllerStatusEvent) {
+            // The controllers discover their rotation axes from the status reports
+            updateVisibleAxes(backend.isConnected());
         } else if (event instanceof SettingChangedEvent) {
             feedRate.setValue((int) Math.round(backend.getSettings().getJogFeedRate()));
             stepSizeXY.setValue(backend.getSettings().getManualModeStepSize());
             stepSizeZ.setValue(backend.getSettings().getZJogStepSize());
+            stepSizeABC.setValue(backend.getSettings().getABCJogStepSize());
+            updateVisibleAxes(backend.isConnected());
         }
+    }
+
+    private void updateVisibleAxes(boolean isConnected) {
+        Set<Axis> visibleAxes = Arrays.stream(Axis.values())
+                .filter(axis -> backend.getSettings().isAxisEnabled(axis))
+                .filter(axis -> axis.isLinear() || (isConnected && backend.getController().getCapabilities().hasAxis(axis)))
+                .collect(Collectors.toSet());
+        directionalPadPane.setVisibleAxes(visibleAxes);
+
+        boolean showStepSizeZ = visibleAxes.contains(Axis.Z);
+        stepSizeZRow.setVisible(showStepSizeZ);
+        stepSizeZRow.setManaged(showStepSizeZ);
+
+        boolean showStepSizeABC = visibleAxes.stream().anyMatch(Axis::isRotation);
+        stepSizeABCRow.setVisible(showStepSizeABC);
+        stepSizeABCRow.setManaged(showStepSizeABC);
     }
 }
