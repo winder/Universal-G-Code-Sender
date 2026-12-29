@@ -95,7 +95,7 @@ public final class DesignRenderable implements Renderable {
     private static final Set<EventType> DESIGN_CHANGE_EVENTS = EnumSet.of(
             EventType.MOVED, EventType.RESIZED, EventType.ROTATED, EventType.PATH_CHANGED,
             EventType.CHILD_ADDED, EventType.CHILDREN_ADDED, EventType.CHILD_REMOVED,
-            EventType.CHILDREN_REMOVED, EventType.SETTINGS_CHANGED);
+            EventType.CHILDREN_REMOVED, EventType.SETTINGS_CHANGED, EventType.HIDDEN);
 
     /**
      * The meshes of one entity, in its own coordinates. Reused for as long as the relative shape

@@ -163,6 +163,41 @@ public class RotaryHeightMapToolPathTest {
     }
 
     @Test
+    public void appendGcodePath_shouldTurnTheStockToTheNextLineWithoutLiftingWhileRoughing() {
+        MeshModel model = createCylinder(RotaryAxis.A);
+        model.setStockDiameter(30);
+        model.setRoughing(true);
+        model.setStockToLeave(0.5);
+
+        List<Segment> segments = new RotaryHeightMapToolPath(createSettings(), model).toGcodePath().getSegments();
+
+        long plunges = segments.stream().filter(segment -> segment.type == SegmentType.POINT).count();
+        assertEquals("The tool should only plunge at the start of each of the three layers", 3, plunges);
+    }
+
+    @Test
+    public void appendGcodePath_shouldMoveQuicklyDownToTheSafeHeightAboveTheLayerBeforePlunging() {
+        MeshModel model = createCylinder(RotaryAxis.A);
+        model.setStockDiameter(30);
+        model.setRoughing(true);
+        Settings settings = createSettings();
+
+        List<Segment> segments = new RotaryHeightMapToolPath(settings, model).toGcodePath().getSegments();
+
+        double z = Double.NaN;
+        double deepestPlunge = 0;
+        for (Segment segment : segments) {
+            if (segment.point != null && segment.point.hasZ()) {
+                if (segment.type == SegmentType.POINT) {
+                    deepestPlunge = Math.max(deepestPlunge, z - segment.point.getZ());
+                }
+                z = segment.point.getZ();
+            }
+        }
+        assertEquals(settings.getDepthPerPass() + settings.getSafeHeight(), deepestPlunge, 0.0001);
+    }
+
+    @Test
     public void appendGcodePath_shouldRetractAboveTheStock() {
         MeshModel model = createCylinder(RotaryAxis.A);
         model.setStockDiameter(30);

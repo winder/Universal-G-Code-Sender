@@ -23,24 +23,20 @@ import com.willwinder.ugs.designer.entities.Entity;
 import com.willwinder.ugs.designer.entities.cuttable.Group;
 import com.willwinder.ugs.designer.logic.Controller;
 import com.willwinder.universalgcodesender.fx.component.ButtonBox;
+import com.willwinder.universalgcodesender.fx.component.InfoBox;
 import com.willwinder.universalgcodesender.fx.component.SettingsRow;
 import com.willwinder.universalgcodesender.fx.control.SwitchButton;
 import com.willwinder.universalgcodesender.fx.control.UnitTextField;
-import com.willwinder.universalgcodesender.fx.helper.Colors;
-import com.willwinder.universalgcodesender.fx.helper.SvgLoader;
 import com.willwinder.universalgcodesender.fx.helper.WindowHelper;
 import com.willwinder.universalgcodesender.fx.settings.NestSettings;
 import com.willwinder.universalgcodesender.i18n.Localization;
 import com.willwinder.universalgcodesender.model.Unit;
 import com.willwinder.universalgcodesender.model.UnitValue;
 import javafx.geometry.Insets;
-import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
-import javafx.scene.control.Label;
 import javafx.scene.control.Separator;
 import javafx.scene.layout.BorderPane;
-import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
@@ -56,7 +52,6 @@ import java.util.Objects;
  * settings.
  */
 public class NestDialog extends Stage {
-    private static final int WARNING_ICON_SIZE = 16;
 
     private final Controller controller;
     private final List<Entity> targets;
@@ -64,7 +59,7 @@ public class NestDialog extends Stage {
     private final UnitTextField maxHeight = new UnitTextField(new UnitValue(Unit.MM, NestSettings.getMaxHeight()), Unit.MM);
     private final UnitTextField spacing = new UnitTextField(new UnitValue(Unit.MM, NestSettings.getSpacing()), Unit.MM);
     private final SwitchButton allowRotation = new SwitchButton();
-    private final HBox overflowWarning = createOverflowWarning();
+    private final InfoBox overflowWarning = createOverflowWarning();
     private NestAction preview;
 
     public NestDialog(Window owner, Controller controller) {
@@ -105,15 +100,9 @@ public class NestDialog extends Stage {
         return selected;
     }
 
-    private static HBox createOverflowWarning() {
-        Label text = new Label(Localization.getString("platform.designer.nest.overflow"));
-        text.setWrapText(true);
-        HBox warning = new HBox(8, text);
-        warning.setAlignment(Pos.CENTER_LEFT);
-        warning.setPadding(new Insets(12, 0, 0, 0));
-        warning.getStyleClass().add("warning-label");
-        SvgLoader.loadImageIcon("icons/warning-circle.svg", WARNING_ICON_SIZE, Colors.ORANGE)
-                .ifPresent(icon -> warning.getChildren().addFirst(icon));
+    private static InfoBox createOverflowWarning() {
+        InfoBox warning = new InfoBox(Localization.getString("platform.designer.nest.overflow"));
+        VBox.setMargin(warning, new Insets(12, 0, 0, 0));
         return warning;
     }
 

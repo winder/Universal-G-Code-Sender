@@ -143,6 +143,26 @@ public class ToolDefinitionTest {
     }
 
     @Test
+    public void applyToSettingsCopiesTaperAngle() {
+        ToolDefinition tapered = quarterInchUpcut();
+        tapered.setShape(EndmillShape.BALL);
+        tapered.setTaperAngleDegrees(4.7);
+
+        Settings applied = new ToolDefinition(tapered).applyToSettings(new Settings());
+
+        assertEquals(4.7, applied.getToolTaperAngle(), 1e-9);
+    }
+
+    @Test
+    public void matchesValuesDetectsTaperAngleDivergence() {
+        ToolDefinition a = quarterInchUpcut();
+        ToolDefinition b = new ToolDefinition(a);
+        b.setTaperAngleDegrees(4.7);
+
+        assertFalse(a.matchesValues(b));
+    }
+
+    @Test
     public void applyToSettingsClearsTheReachOfThePreviousTool() {
         Settings base = new Settings();
         base.setToolReach(22);

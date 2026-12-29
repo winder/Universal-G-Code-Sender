@@ -54,4 +54,11 @@ public enum EndmillShape {
     public boolean requiresAngle() {
         return this == V_BIT;
     }
+
+    /**
+     * Whether the tool can get wider above its tip, as a tapered ball nose does.
+     */
+    public boolean supportsTaper() {
+        return this == BALL;
+    }
 }

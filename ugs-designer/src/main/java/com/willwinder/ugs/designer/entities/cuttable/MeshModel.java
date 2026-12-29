@@ -108,6 +108,20 @@ public class MeshModel extends Raster {
         return mesh;
     }
 
+    /**
+     * @return how deep the model is, from its start depth to its target depth
+     */
+    public double getDepth() {
+        return getTargetDepth() - getStartDepth();
+    }
+
+    /**
+     * Makes the model as deep as given from its start depth, which stays where it is.
+     */
+    public void setDepth(double depth) {
+        setTargetDepth(getStartDepth() + depth);
+    }
+
     public double getRotationX() {
         return rotationX;
     }
@@ -199,8 +213,8 @@ public class MeshModel extends Raster {
      */
     public void setRotaryAxis(RotaryAxis rotaryAxis) {
         this.rotaryAxis = rotaryAxis == null ? RotaryAxis.NONE : rotaryAxis;
-        if (!isRotary() && strategy == MeshStrategy.INDEXED_FINISH) {
-            setStrategy(MeshStrategy.FINISH);
+        if (!isRotary() && strategy.isIndexed()) {
+            setStrategy(strategy.isRoughing() ? MeshStrategy.ROUGHING : MeshStrategy.FINISH);
         }
         if (centerOnRotaryAxis()) {
             notifyEvent(new EntityEvent(this, EventType.MOVED));
@@ -284,25 +298,25 @@ public class MeshModel extends Raster {
     }
 
     /**
-     * Selects how the model is carved. The indexed finish needs a rotary axis.
+     * Selects how the model is carved. The indexed strategies need a rotary axis.
      */
     public void setStrategy(MeshStrategy strategy) {
         this.strategy = strategy == null ? MeshStrategy.FINISH : strategy;
-        super.setRoughing(this.strategy == MeshStrategy.ROUGHING);
+        super.setRoughing(this.strategy.isRoughing());
     }
 
     @Override
     public void setRoughing(boolean roughing) {
-        if (roughing) {
+        if (roughing && !strategy.isRoughing()) {
             setStrategy(MeshStrategy.ROUGHING);
-        } else if (strategy == MeshStrategy.ROUGHING) {
+        } else if (!roughing && strategy.isRoughing()) {
             setStrategy(MeshStrategy.FINISH);
         }
     }
 
     @Override
     public boolean isRoughing() {
-        return strategy == MeshStrategy.ROUGHING;
+        return strategy.isRoughing();
     }
 
     public IndexedSides getIndexedSides() {
@@ -310,7 +324,7 @@ public class MeshModel extends Raster {
     }
 
     /**
-     * Selects how many fixed sides the indexed finish carves the model from.
+     * Selects how many fixed sides the indexed strategies carve the model from.
      */
     public void setIndexedSides(IndexedSides indexedSides) {
         this.indexedSides = indexedSides == null ? IndexedSides.FOUR : indexedSides;
@@ -341,7 +355,7 @@ public class MeshModel extends Raster {
      * Returns the aligned model where it will be carved, in millimeters. Without a rotary axis
      * the footprint of the model follows the entity in the design, its top is at the start depth
      * and its bottom at the target depth. With a rotary axis the model is centered on the rotary
-     * axis and scaled evenly around it.
+     * axis, and is as deep around it as from its start depth to its target depth.
      *
      * @return the model placed in machine coordinates
      */
@@ -368,9 +382,9 @@ public class MeshModel extends Raster {
         double height = alignedMesh.getHeight();
         Point2D.Double point = new Point2D.Double();
 
+        double startDepth = getStartDepth();
+        double depth = getTargetDepth() - startDepth;
         if (!isRotary()) {
-            double startDepth = getStartDepth();
-            double depth = getTargetDepth() - startDepth;
             return alignedMesh.transform(vertex -> {
                 point.setLocation((vertex[0] - bounds.x) * pixelsPerModelX, (vertex[1] - bounds.y) * pixelsPerModelY);
                 transform.transform(point, point);
@@ -380,7 +394,7 @@ public class MeshModel extends Raster {
             });
         }
 
-        double zScale = transform.deltaTransform(new Point2D.Double(0, pixelsPerModelY), null).distance(0, 0);
+        double zScale = height > EPSILON ? depth / height : 0;
         double centerZ = (minZ + maxZ) / 2;
         return alignedMesh.transform(vertex -> {
             point.setLocation((vertex[0] - bounds.x) * pixelsPerModelX, (vertex[1] - bounds.y) * pixelsPerModelY);
@@ -420,9 +434,10 @@ public class MeshModel extends Raster {
                 EntitySetting.MODEL_ROTATION_Z,
                 EntitySetting.ROTARY_AXIS,
                 EntitySetting.MESH_STRATEGY));
+        settings.remove(EntitySetting.ROTATION);
         if (isRotary()) {
             settings.add(EntitySetting.ROTARY_STOCK_DIAMETER);
-            if (strategy == MeshStrategy.INDEXED_FINISH) {
+            if (strategy.isIndexed()) {
                 settings.add(EntitySetting.ROTARY_INDEXED_SIDES);
             }
         }
@@ -439,6 +454,7 @@ public class MeshModel extends Raster {
             case ROTARY_STOCK_DIAMETER -> Optional.of(stockDiameter);
             case MESH_STRATEGY -> Optional.of(strategy);
             case ROTARY_INDEXED_SIDES -> Optional.of(indexedSides);
+            case ROTATION -> Optional.empty();
             default -> super.getEntitySetting(entitySetting);
         };
     }
@@ -453,6 +469,7 @@ public class MeshModel extends Raster {
             case ROTARY_STOCK_DIAMETER -> setStockDiameter(((Number) value).doubleValue());
             case MESH_STRATEGY -> setStrategy(value instanceof MeshStrategy meshStrategy ? meshStrategy : MeshStrategy.valueOf(String.valueOf(value)));
             case ROTARY_INDEXED_SIDES -> setIndexedSides(value instanceof IndexedSides sides ? sides : IndexedSides.valueOf(String.valueOf(value)));
+            case ROTATION -> Optional.empty();
             default -> super.setEntitySetting(entitySetting, value);
         }
     }

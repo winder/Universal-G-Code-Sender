@@ -93,6 +93,7 @@ public class UgsDesignWriterTest {
         assertEquals(6.5, writtenSettings.getToolDiameter(), 0.1);
         assertEquals(EndmillShape.V_BIT, writtenSettings.getToolShape());
         assertEquals(18.5, writtenSettings.getToolReach(), 0.1);
+        assertEquals(4.7, writtenSettings.getToolTaperAngle(), 0.01);
         assertEquals(12.5, writtenSettings.getSafeHeight(), 0.1);
         assertEquals(UnitUtils.Units.INCH, writtenSettings.getPreferredUnits());
         assertEquals(0.75, writtenSettings.getToolStepOver(), 0.1);
@@ -202,6 +203,19 @@ public class UgsDesignWriterTest {
     }
 
     @Test
+    public void write_shouldPersistTheIndexedRoughingOfMeshModels() {
+        MeshModel model = new MeshModel(new StlMesh(StlTestFiles.box(0, 0, 0, 20, 10, 4)));
+        model.setRotaryAxis(RotaryAxis.A);
+        model.setStrategy(MeshStrategy.INDEXED_ROUGHING);
+        DesignModel designModel = new DesignModel();
+        designModel.insertEntities(List.of(model));
+
+        Design design = writeAndRead(new Settings(), designModel);
+
+        assertEquals(MeshStrategy.INDEXED_ROUGHING, ((MeshModel) design.getEntities().getFirst()).getStrategy());
+    }
+
+    @Test
     public void write_shouldPersistMeshModels() {
         MeshModel model = new MeshModel(new StlMesh(StlTestFiles.box(0, 0, 0, 20, 10, 4)));
         model.setRotationX(90);
@@ -247,6 +261,7 @@ public class UgsDesignWriterTest {
         settings.setToolDiameter(6.5);
         settings.setToolShape(EndmillShape.V_BIT);
         settings.setToolReach(18.5);
+        settings.setToolTaperAngle(4.7);
         settings.setSafeHeight(12.5);
         settings.setPreferredUnits(UnitUtils.Units.INCH);
         settings.setToolStepOver(0.75);

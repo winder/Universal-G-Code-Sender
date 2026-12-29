@@ -26,7 +26,10 @@ import com.willwinder.universalgcodesender.fx.component.visualizer.scene.Rendera
 import com.willwinder.universalgcodesender.fx.component.visualizer.scene.Scene;
 import com.willwinder.universalgcodesender.fx.component.visualizer.scene.SceneLayer;
 import com.willwinder.universalgcodesender.fx.component.visualizer.scene.VertexLayout;
+import com.willwinder.universalgcodesender.fx.model.UgsdWorkspaceContext;
+import com.willwinder.universalgcodesender.fx.model.WorkspaceContext;
 import com.willwinder.universalgcodesender.fx.service.VisualizerService;
+import com.willwinder.universalgcodesender.fx.service.WorkspaceManager;
 import com.willwinder.universalgcodesender.fx.settings.VisualizerSettings;
 import com.willwinder.universalgcodesender.listeners.UGSEventListener;
 import com.willwinder.universalgcodesender.model.BackendAPI;
@@ -40,7 +43,9 @@ import com.willwinder.universalgcodesender.services.LookupService;
 import com.willwinder.universalgcodesender.utils.ThreadHelper;
 import javafx.application.Platform;
 import javafx.beans.InvalidationListener;
+import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.StringProperty;
+import javafx.beans.value.ChangeListener;
 import javafx.scene.paint.Color;
 
 import java.io.File;
@@ -54,8 +59,11 @@ import java.util.logging.Logger;
  * The toolpath of the loaded program. The vertex buffer never changes while a program runs;
  * showing progress is one number pushed with the next frame, and the shader recolours every
  * segment the controller has finished.
+ * <p>
+ * The toolpath of a design is taken away as soon as the design is edited, instead of being left
+ * on screen out of step with the design until its program has been generated again.
  */
-public final class GcodeToolpathRenderable implements Renderable {
+public final class GcodeToolpathRenderable implements Renderable, WorkspaceManager.WorkspaceListener {
     private static final Logger LOGGER = Logger.getLogger(GcodeToolpathRenderable.class.getName());
     private static final int NOTHING_COMPLETED = -1;
     /**
@@ -66,8 +74,14 @@ public final class GcodeToolpathRenderable implements Renderable {
     private static final float LINE_WIDTH_PX = 1;
 
     private final UGSEventListener eventListener = this::onEvent;
-    private final InvalidationListener redrawListener = observable -> requestRender();
-    private final InvalidationListener reloadListener = observable -> load(currentFile());
+    private final InvalidationListener redrawListener = _ -> requestRender();
+    private final InvalidationListener reloadListener = _ -> load(currentFile());
+    private final ChangeListener<Boolean> regenerationListener = (_, _, regenerating) -> {
+        if (regenerating) {
+            discardOutdatedToolpath();
+        }
+    };
+    private ReadOnlyBooleanProperty regenerating;
     private final float[] completedColor = new float[4];
     private Scene scene;
     private MeshHandle mesh;
@@ -103,6 +117,8 @@ public final class GcodeToolpathRenderable implements Renderable {
         settings.showGcodeModelProperty().addListener(redrawListener);
         paletteProperties().forEach(property -> property.addListener(reloadListener));
         LookupService.lookup(BackendAPI.class).addUGSEventListener(eventListener);
+        WorkspaceManager.getInstance().addListener(this);
+        followRegeneration(WorkspaceManager.getInstance().getActiveWorkspace().orElse(null));
         load(currentFile());
     }
 
@@ -114,8 +130,49 @@ public final class GcodeToolpathRenderable implements Renderable {
         settings.showGcodeModelProperty().removeListener(redrawListener);
         paletteProperties().forEach(property -> property.removeListener(reloadListener));
         LookupService.lookup(BackendAPI.class).removeUGSEventListener(eventListener);
+        WorkspaceManager.getInstance().removeListener(this);
+        followRegeneration(null);
         releaseMesh();
         this.scene = null;
+    }
+
+    @Override
+    public void onWorkspaceOpened(WorkspaceContext workspace) {
+        Platform.runLater(() -> followRegeneration(workspace));
+    }
+
+    @Override
+    public void onWorkspaceClosed() {
+        Platform.runLater(() -> followRegeneration(null));
+    }
+
+    @Override
+    public void onWorkspaceDirtyStateChanged(WorkspaceContext workspace, boolean dirty) {
+    }
+
+    private void followRegeneration(WorkspaceContext workspace) {
+        if (regenerating != null) {
+            regenerating.removeListener(regenerationListener);
+        }
+        regenerating = workspace instanceof UgsdWorkspaceContext design && scene != null ? design.gcodeBusyProperty() : null;
+        if (regenerating != null) {
+            regenerating.addListener(regenerationListener);
+        }
+    }
+
+    /**
+     * Takes the toolpath away when the design it was generated from has changed. A program that
+     * is being sent is kept, as it is what the machine is running until the job is done.
+     */
+    private void discardOutdatedToolpath() {
+        if (LookupService.lookup(BackendAPI.class).isSendingFile()) {
+            return;
+        }
+        // A load still running is of the program from before the change
+        loadGeneration.incrementAndGet();
+        releaseMesh();
+        VisualizerService.getInstance().setToolpathLoading(false);
+        requestRender();
     }
 
     @Override

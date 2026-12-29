@@ -31,6 +31,7 @@ import com.willwinder.ugs.designer.io.gcode.toolpaths.PlotterFillToolPath;
 import com.willwinder.ugs.designer.io.gcode.toolpaths.PlotterToolPath;
 import com.willwinder.ugs.designer.io.gcode.toolpaths.PocketToolPath;
 import com.willwinder.ugs.designer.io.gcode.toolpaths.RotaryHeightMapToolPath;
+import com.willwinder.ugs.designer.io.gcode.toolpaths.RotaryIndexedRoughingToolPath;
 import com.willwinder.ugs.designer.io.gcode.toolpaths.RotaryIndexedToolPath;
 import com.willwinder.ugs.designer.io.gcode.toolpaths.SurfaceToolPath;
 import com.willwinder.ugs.designer.io.gcode.toolpaths.ToolPathStats;
@@ -153,6 +154,8 @@ public class SimpleGcodeRouter {
                         if (cuttable instanceof MeshModel meshModel && meshModel.isRotary()) {
                             if (meshModel.getStrategy() == MeshStrategy.INDEXED_FINISH) {
                                 new RotaryIndexedToolPath(settings, cuttable).appendGcodePath(gcodePath, settings);
+                            } else if (meshModel.getStrategy() == MeshStrategy.INDEXED_ROUGHING) {
+                                new RotaryIndexedRoughingToolPath(settings, cuttable).appendGcodePath(gcodePath, settings);
                             } else {
                                 new RotaryHeightMapToolPath(settings, cuttable).appendGcodePath(gcodePath, settings);
                             }

@@ -72,6 +72,7 @@ public class ToolSettingsStage extends Stage {
     private final EndmillShapeComboBox toolShape = new EndmillShapeComboBox();
     private final SwitchButton useToolChanges = new SwitchButton();
     private final SettingsRow vBitAngleRow;
+    private final SettingsRow taperAngleRow;
     /**
      * The library tool the design is bound to, or null for a custom tool. Fields that deviate from
      * it are highlighted, and it is stored with the design on apply.
@@ -81,6 +82,7 @@ public class ToolSettingsStage extends Stage {
     private final UnitTextField toolDiameter;
     private final UnitTextField stepOver;
     private final UnitTextField vBitAngle;
+    private final UnitTextField taperAngle;
     private final UnitTextField feedSpeed;
     private final UnitTextField plungeSpeed;
     private final UnitTextField depthPerPass;
@@ -122,6 +124,7 @@ public class ToolSettingsStage extends Stage {
         toolDiameter = numericField(Unit.MM, settings.getToolDiameter());
         stepOver = numericField(Unit.PERCENT, StepOver.toPercent(settings.getToolStepOver()));
         vBitAngle = numericField(Unit.DEGREE, settings.getVBitAngle());
+        taperAngle = numericField(Unit.DEGREE, settings.getToolTaperAngle());
         feedSpeed = numericField(Unit.MM_PER_MINUTE, settings.getFeedSpeed());
         plungeSpeed = numericField(Unit.MM_PER_MINUTE, settings.getPlungeSpeed());
         depthPerPass = numericField(Unit.MM, settings.getDepthPerPass());
@@ -161,8 +164,9 @@ public class ToolSettingsStage extends Stage {
         penMode.valueProperty().addListener((_, _, _) -> updatePenRowVisibility());
         updatePenRowVisibility();
         vBitAngleRow = new SettingsRow("V-bit angle", vBitAngle);
-        toolShape.valueProperty().addListener((_, _, _) -> updateVBitAngleVisibility());
-        updateVBitAngleVisibility();
+        taperAngleRow = new SettingsRow("Taper angle", "The angle between the axis of a tapered ball nose tool and each of its sides, which keeps the wider part of the tool away from a 3D model. 0 means the tool is straight.", taperAngle);
+        toolShape.valueProperty().addListener((_, _, _) -> updateAngleVisibility());
+        updateAngleVisibility();
         installDeviationHighlighting();
         updateSelectedToolLabel();
         setScene(createScene());
@@ -189,6 +193,7 @@ public class ToolSettingsStage extends Stage {
                         new SettingsRow("Tool change", "Writes an M6 tool change with the library tool's slot number at the start of the program. Needs a tool with a slot number.", useToolChanges),
                         new SettingsRow("Shape", toolShape),
                         vBitAngleRow,
+                        taperAngleRow,
                         new Separator(),
                         new SettingsRow("Tool diameter", toolDiameter),
                         new Separator(),
@@ -253,6 +258,7 @@ public class ToolSettingsStage extends Stage {
         settings.setToolShape(toolShape.getSelectedShape());
         settings.setToolStepOver(StepOver.toFraction(stepOver.getValue()));
         settings.setVBitAngle(vBitAngle.getValue());
+        settings.setToolTaperAngle(taperAngle.getValue());
         settings.setUseToolChanges(useToolChanges.selectedProperty().get());
         if (librarySnapshot != null) {
             settings.setCurrentToolId(librarySnapshot.getId());
@@ -309,8 +315,9 @@ public class ToolSettingsStage extends Stage {
         setRowVisible(penUpCommandRow, selected == PenMode.CUSTOM_COMMAND);
     }
 
-    private void updateVBitAngleVisibility() {
+    private void updateAngleVisibility() {
         setRowVisible(vBitAngleRow, toolShape.getSelectedShape() == EndmillShape.V_BIT);
+        setRowVisible(taperAngleRow, toolShape.getSelectedShape().supportsTaper());
     }
 
     private void onPickFromLibrary() {
@@ -337,6 +344,7 @@ public class ToolSettingsStage extends Stage {
             plungeSpeed.setValue(tool.getPlungeSpeed());
             depthPerPass.setValue(tool.getDepthPerPass());
             toolReach.setValue(tool.getToolReach());
+            taperAngle.setValue(tool.getTaperAngleDegrees());
             stepOver.setValue(StepOver.toPercent(tool.getStepOverPercent()));
             maxSpindleSpeed.setValue(tool.getMaxSpindleSpeed());
             spindleDirection.setValue(tool.getSpindleDirection());
@@ -367,6 +375,7 @@ public class ToolSettingsStage extends Stage {
         highlightDeviation(plungeSpeed, () -> librarySnapshot == null ? null : (double) librarySnapshot.getPlungeSpeed());
         highlightDeviation(depthPerPass, () -> librarySnapshot == null ? null : librarySnapshot.getDepthPerPass());
         highlightDeviation(toolReach, () -> librarySnapshot == null ? null : librarySnapshot.getToolReach());
+        highlightDeviation(taperAngle, () -> librarySnapshot == null ? null : librarySnapshot.getTaperAngleDegrees());
         highlightDeviation(maxSpindleSpeed, () -> librarySnapshot == null ? null : (double) librarySnapshot.getMaxSpindleSpeed());
         highlightDeviation(toolShape, () -> librarySnapshot == null ? null : librarySnapshot.getShape());
         highlightDeviation(spindleDirection, () -> librarySnapshot == null ? null : librarySnapshot.getSpindleDirection());

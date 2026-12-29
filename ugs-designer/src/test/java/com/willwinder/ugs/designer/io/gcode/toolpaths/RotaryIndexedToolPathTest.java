@@ -33,6 +33,7 @@ import org.junit.Test;
 
 import java.awt.geom.Point2D;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -102,6 +103,45 @@ public class RotaryIndexedToolPathTest {
         model.setStrategy(MeshStrategy.INDEXED_FINISH);
         model.setIndexedSides(IndexedSides.TWO);
         return model;
+    }
+
+    /**
+     * A 20 long round bar of the given radius around the rotary axis.
+     */
+    private static MeshModel createCylinder(double radius, IndexedSides sides) {
+        MeshModel model = new MeshModel(new StlMesh(StlTestFiles.cylinderAlongX(20, (float) radius, 360)));
+        model.setPosition(new Point2D.Double(0, 0));
+        model.setRotaryAxis(RotaryAxis.A);
+        model.setStockDiameter(2 * STOCK_RADIUS);
+        model.setStrategy(MeshStrategy.INDEXED_FINISH);
+        model.setIndexedSides(sides);
+        return model;
+    }
+
+    private static Settings createBallSettings() {
+        Settings settings = createSettings();
+        settings.setToolShape(EndmillShape.BALL);
+        settings.setToolStepOver(0.1);
+        return settings;
+    }
+
+    /**
+     * How far the ball of the tool is from a round bar around the rotary axis at its nearest, for
+     * each ten degrees around the bar, among the cuts away from the ends of the bar.
+     */
+    private static double[] distancesToCylinder(List<double[]> tipPath, double radius) {
+        double[] distances = new double[36];
+        Arrays.fill(distances, Double.POSITIVE_INFINITY);
+        for (double[] tip : tipPath) {
+            if (tip[1] < 2 || tip[1] > 18) {
+                continue;
+            }
+            double centerHeight = tip[3] + TOOL_RADIUS;
+            double degrees = Math.toDegrees(Math.atan2(centerHeight, tip[2])) + tip[0];
+            int sector = (int) Math.floor(((degrees % 360) + 360) % 360 / 10);
+            distances[sector] = Math.min(distances[sector], Math.hypot(tip[2], centerHeight) - TOOL_RADIUS - radius);
+        }
+        return distances;
     }
 
     /**
@@ -246,6 +286,58 @@ public class RotaryIndexedToolPathTest {
     }
 
     @Test
+    public void appendGcodePath_shouldLeaveTheSidesOfTheModelToTheSidesFacingThem() {
+        MeshModel model = createCylinder(10, IndexedSides.FOUR);
+
+        List<Segment> segments = new RotaryIndexedToolPath(createBallSettings(), model).toGcodePath().getSegments();
+
+        List<double[]> cuts = cuts(segments, RotaryAxis.A);
+        assertTrue("The tool should not go down along the sides of the bar",
+                cuts.stream().allMatch(cut -> cut[3] > 4 && Math.abs(cut[2]) < 9.5));
+    }
+
+    @Test
+    public void appendGcodePath_shouldCarveAllAroundTheModelWhenLeavingItsSidesToOtherSides() {
+        MeshModel model = createCylinder(10, IndexedSides.FOUR);
+
+        List<Segment> segments = new RotaryIndexedToolPath(createBallSettings(), model).toGcodePath().getSegments();
+
+        double[] distances = distancesToCylinder(tipPath(segments), 10);
+        assertTrue("The tool should touch the bar all the way around", Arrays.stream(distances).allMatch(distance -> distance < TOLERANCE));
+        assertTrue("The tool should never cut into the bar", Arrays.stream(distances).allMatch(distance -> distance > -TOLERANCE));
+    }
+
+    @Test
+    public void appendGcodePath_shouldCarveTheSidesOfTheModelWithTwoSides() {
+        MeshModel model = createCylinder(10, IndexedSides.TWO);
+
+        List<Segment> segments = new RotaryIndexedToolPath(createBallSettings(), model).toGcodePath().getSegments();
+
+        double[] distances = distancesToCylinder(tipPath(segments), 10);
+        assertTrue("The tool should come down along the sides of the bar", Arrays.stream(distances).allMatch(distance -> distance < 2 * TOLERANCE));
+    }
+
+    @Test
+    public void appendGcodePath_shouldKeepTheTaperOfTheToolFromTheSidesOfTheModel() {
+        MeshModel model = createBlocks(RotaryAxis.A);
+        model.setIndexedSides(IndexedSides.TWO);
+        Settings settings = createBallSettings();
+        settings.setToolTaperAngle(10);
+
+        List<Segment> segments = new RotaryIndexedToolPath(settings, model).toGcodePath().getSegments();
+
+        // Beside the inner side of the first block, which ends 4 from the rotary axis and is 3 high
+        List<double[]> besideTheBlock = cuts(segments, RotaryAxis.A).stream()
+                .filter(cut -> cut[0] == 0 && cut[2] > -4 && cut[2] < 0 && cut[3] < 3 - TOOL_RADIUS)
+                .toList();
+        assertTrue("The tool should go down beside the block", besideTheBlock.stream().anyMatch(cut -> cut[3] < 0));
+        assertTrue("The tool should stay further from the block the deeper it goes", besideTheBlock.stream().allMatch(cut -> {
+            double toolRadiusAtTheTopOfTheBlock = TOOL_RADIUS + (3 - cut[3] - TOOL_RADIUS) * Math.tan(Math.toRadians(10));
+            return cut[2] + 4 > toolRadiusAtTheTopOfTheBlock - TOLERANCE;
+        }));
+    }
+
+    @Test
     public void appendGcodePath_shouldLiftOverTheStockClearedByTheRoughing() {
         MeshModel model = createBlocks(RotaryAxis.A);
 
@@ -280,6 +372,27 @@ public class RotaryIndexedToolPathTest {
         assertFalse("The bottom of the tool should never pass through the blocks",
                 tipPath(segments).stream().anyMatch(tip -> Math.abs(tip[3]) < 3 - TOLERANCE
                         && (distanceToBlock(tip, 0, 6.2) < TOOL_RADIUS - TOLERANCE || distanceToBlock(tip, 14, 20) < TOOL_RADIUS - TOLERANCE)));
+    }
+
+    @Test
+    public void appendGcodePath_shouldMoveQuicklyDownToTheSafeHeightAboveTheModelBeforePlunging() {
+        MeshModel model = createBlocks(RotaryAxis.A);
+        Settings settings = createSettings();
+
+        List<Segment> segments = new RotaryIndexedToolPath(settings, model).toGcodePath().getSegments();
+
+        List<Double> plungeDepths = new ArrayList<>();
+        double z = Double.NaN;
+        for (Segment segment : segments) {
+            if (segment.point != null && segment.point.hasZ()) {
+                if (segment.type == SegmentType.POINT) {
+                    plungeDepths.add(z - segment.point.getZ());
+                }
+                z = segment.point.getZ();
+            }
+        }
+        assertFalse(plungeDepths.isEmpty());
+        assertTrue("The tool should plunge no further than the safe height", plungeDepths.stream().allMatch(depth -> depth <= settings.getSafeHeight() + 1e-9));
     }
 
     @Test

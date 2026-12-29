@@ -35,6 +35,11 @@ public class ToolDefinition {
      */
     public static final double UNKNOWN_TOOL_REACH = 0;
 
+    /**
+     * The steepest taper a tool can have, in degrees between its axis and each of its sides.
+     */
+    public static final double MAX_TAPER_ANGLE = 45;
+
     private String id;
     private String name;
     private int toolNumber;
@@ -46,6 +51,7 @@ public class ToolDefinition {
     private int plungeSpeed;
     private double depthPerPass;
     private double toolReach = UNKNOWN_TOOL_REACH;
+    private double taperAngleDegrees;
     private double stepOverPercent;
     private int maxSpindleSpeed;
     private String spindleDirection;
@@ -71,6 +77,7 @@ public class ToolDefinition {
         this.plungeSpeed = other.plungeSpeed;
         this.depthPerPass = other.depthPerPass;
         this.toolReach = other.toolReach;
+        this.taperAngleDegrees = other.taperAngleDegrees;
         this.stepOverPercent = other.stepOverPercent;
         this.maxSpindleSpeed = other.maxSpindleSpeed;
         this.spindleDirection = other.spindleDirection;
@@ -182,6 +189,18 @@ public class ToolDefinition {
         this.toolReach = Math.max(UNKNOWN_TOOL_REACH, toolReach);
     }
 
+    /**
+     * The angle in degrees between the axis of a tapered ball nose tool and each of its sides. Zero
+     * means the tool is straight.
+     */
+    public double getTaperAngleDegrees() {
+        return taperAngleDegrees;
+    }
+
+    public void setTaperAngleDegrees(double taperAngleDegrees) {
+        this.taperAngleDegrees = Math.clamp(taperAngleDegrees, 0, MAX_TAPER_ANGLE);
+    }
+
     public double getStepOverPercent() {
         return stepOverPercent;
     }
@@ -240,6 +259,7 @@ public class ToolDefinition {
         result.setPlungeSpeed(plungeSpeed);
         result.setDepthPerPass(depthPerPass);
         result.setToolReach(toolReach);
+        result.setToolTaperAngle(taperAngleDegrees);
         result.setToolStepOver(stepOverPercent);
         result.setMaxSpindleSpeed(maxSpindleSpeed);
         result.setSpindleDirection(getSpindleDirection());
@@ -265,6 +285,7 @@ public class ToolDefinition {
                 && plungeSpeed == other.plungeSpeed
                 && Double.compare(depthPerPass, other.depthPerPass) == 0
                 && Double.compare(toolReach, other.toolReach) == 0
+                && Double.compare(taperAngleDegrees, other.taperAngleDegrees) == 0
                 && Double.compare(stepOverPercent, other.stepOverPercent) == 0
                 && maxSpindleSpeed == other.maxSpindleSpeed
                 && Objects.equals(getSpindleDirection(), other.getSpindleDirection());

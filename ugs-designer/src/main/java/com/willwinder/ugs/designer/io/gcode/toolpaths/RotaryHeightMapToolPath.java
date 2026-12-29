@@ -36,7 +36,6 @@ import static com.willwinder.ugs.designer.io.gcode.toolpaths.RotarySampling.posi
 import static com.willwinder.ugs.designer.io.gcode.toolpaths.RotarySampling.positions;
 import static com.willwinder.ugs.designer.io.gcode.toolpaths.RotarySampling.surfacePath;
 import static com.willwinder.ugs.designer.io.gcode.toolpaths.RotarySampling.toRotaryFrame;
-import static com.willwinder.ugs.designer.io.gcode.toolpaths.RotarySampling.toolTipHeight;
 import static com.willwinder.ugs.designer.io.gcode.toolpaths.RotarySampling.turn;
 import static com.willwinder.universalgcodesender.utils.MathUtils.clamp;
 
@@ -83,7 +82,7 @@ public class RotaryHeightMapToolPath extends AbstractToolPath {
         double lineSpacing = Math.max(0.1, settings.getToolDiameter() * clamp(settings.getToolStepOver(), 0.01, 1.0));
         double stockRadius = Math.max(source.getStockDiameter(), source.getModelDiameter()) / 2;
         int angleSteps = Math.max(MIN_ANGLE_STEPS, (int) Math.ceil(2 * Math.PI * stockRadius / lineSpacing));
-        Surface surface = sampleSurface(mesh, angleSteps);
+        Surface surface = sampleSurface(mesh, angleSteps, stockRadius);
 
         int spindleSpeed = (int) Math.round(settings.getMaxSpindleSpeed() * (source.getSpindleSpeed() / 100d));
         gcodePath.addSegment(new Segment(SegmentType.SEAM, null, null, spindleSpeed, source.getFeedRate()));
@@ -101,16 +100,16 @@ public class RotaryHeightMapToolPath extends AbstractToolPath {
      * Finds how far from the rotary axis the tool tip can go at each position along each line
      * without cutting into the model.
      */
-    private Surface sampleSurface(StlMesh mesh, int angleSteps) {
+    private Surface sampleSurface(StlMesh mesh, int angleSteps, double stockRadius) {
         double toolRadius = Math.max(0, settings.getToolDiameter() / 2);
         double cellSize = cellSize(toolRadius);
-        RotarySampling.Footprint footprint = footprint(settings, cellSize);
+        RotarySampling.Footprint footprint = footprint(settings, cellSize, stockRadius);
 
         Rectangle2D.Double bounds = mesh.getBounds();
         double[] positions = positions(bounds.x, bounds.getMaxX(), positionStep(settings, cellSize));
         int positionCount = positions.length;
 
-        int margin = (int) Math.ceil(toolRadius / cellSize) + 1;
+        int margin = (int) Math.ceil(footprint.radius() / cellSize) + 1;
         double originX = bounds.x - margin * cellSize;
         double originY = -(margin + 0.5) * cellSize;
         int columns = (int) Math.ceil(bounds.width / cellSize) + 2 * margin;
@@ -124,12 +123,13 @@ public class RotaryHeightMapToolPath extends AbstractToolPath {
             abortIfInterrupted();
             angles[angleIndex] = 360d * angleIndex / angleSteps;
             turn(coordinates, turned, Math.toRadians(angles[angleIndex]));
-            float[] grid = StlDepthMapRasterizer.sampleHeights(turned, originX, originY, cellSize, columns, rows);
+            RotarySampling.HeightField field = new RotarySampling.HeightField(
+                    StlDepthMapRasterizer.sampleHeights(turned, originX, originY, cellSize, columns, rows), columns, rows);
 
             for (int i = 0; i < positionCount; i++) {
                 double column = (positions[i] - originX) / cellSize - 0.5;
                 // Where there is nothing of the model under the tool it may go all the way to the rotary axis
-                heights[angleIndex][i] = Math.max(0, toolTipHeight(grid, columns, rows, column, margin, footprint));
+                heights[angleIndex][i] = Math.max(0, field.toolTipHeight(column, margin, footprint));
             }
         }
         return new Surface(angles, positions, heights);
@@ -183,6 +183,7 @@ public class RotaryHeightMapToolPath extends AbstractToolPath {
         double depthPerPass = Math.max(0.01, settings.getDepthPerPass());
         double previousLayer = stockRadius;
         int layerIndex = 0;
+        RoughingLine previous = null;
         while (previousLayer > lowestHeight + EPSILON) {
             double layer = Math.max(lowestHeight, previousLayer - depthPerPass);
             boolean reverseTurn = layerIndex % 2 == 1;
@@ -190,7 +191,10 @@ public class RotaryHeightMapToolPath extends AbstractToolPath {
             for (int step = 0; step < surface.angles.length; step++) {
                 abortIfInterrupted();
                 int angleIndex = reverseTurn ? surface.angles.length - 1 - step : step;
-                if (addRoughingLine(gcodePath, surface, angleIndex, reverse, layer, previousLayer, stockToLeave, safeHeight)) {
+                RoughingLine line = roughingLine(surface, angleIndex, layerIndex, reverse, layer, previousLayer, stockToLeave);
+                if (line != null) {
+                    cutRoughingLine(gcodePath, surface, line, previous, previousLayer, safeHeight);
+                    previous = line;
                     reverse = !reverse;
                 }
             }
@@ -200,43 +204,106 @@ public class RotaryHeightMapToolPath extends AbstractToolPath {
     }
 
     /**
-     * Cuts along the part of a line where material is left above this layer. Within it the tool
-     * rides over the model where the model stands above the layer instead of lifting out.
+     * The part of a line where material is left above this layer. Within it the tool rides over the
+     * model where the model stands above the layer instead of lifting out.
      *
-     * @return true if the tool engaged the material anywhere along the line
+     * @return the line, or null if the tool does not engage the material anywhere along it
      */
-    private boolean addRoughingLine(GcodePath gcodePath, Surface surface, int angleIndex, boolean reverse,
-                                    double layer, double previousLayer, double stockToLeave, double safeHeight) {
-        double[] heights = surface.heights[angleIndex];
+    private static RoughingLine roughingLine(Surface surface, int angleIndex, int layerIndex, boolean reverse,
+                                             double layer, double previousLayer, double stockToLeave) {
+        double[] surfaceHeights = surface.heights[angleIndex];
+        double[] heights = new double[surfaceHeights.length];
         int firstEngaged = -1;
         int lastEngaged = -1;
-        for (int step = 0; step < heights.length; step++) {
-            int i = reverse ? heights.length - 1 - step : step;
-            if (heights[i] + stockToLeave < previousLayer - EPSILON) {
+        for (int i = 0; i < surfaceHeights.length; i++) {
+            heights[i] = Math.max(layer, surfaceHeights[i] + stockToLeave);
+            if (surfaceHeights[i] + stockToLeave < previousLayer - EPSILON) {
                 if (firstEngaged < 0) {
-                    firstEngaged = step;
+                    firstEngaged = i;
                 }
-                lastEngaged = step;
+                lastEngaged = i;
             }
         }
 
         if (firstEngaged < 0) {
-            return false;
+            return null;
+        }
+        return reverse
+                ? new RoughingLine(angleIndex, layerIndex, lastEngaged, firstEngaged, heights)
+                : new RoughingLine(angleIndex, layerIndex, firstEngaged, lastEngaged, heights);
+    }
+
+    /**
+     * Cuts a line, coming from the line before it. On to a line next to the one before it in the
+     * same layer the tool follows the model to where the line starts and turns the stock there, when
+     * that is faster than lifting out and plunging back down. Otherwise it lifts out above the stock
+     * to turn it, and goes quickly down to the safe height above the layer before plunging.
+     */
+    private void cutRoughingLine(GcodePath gcodePath, Surface surface, RoughingLine line, RoughingLine previous,
+                                 double previousLayer, double safeHeight) {
+        double angle = surface.angles[line.angleIndex];
+        double startHeight = line.heights[line.first];
+        double approachHeight = Math.min(safeHeight, previousLayer + settings.getSafeHeight());
+        List<double[]> link = isNextTo(previous, line, surface) ? linkPath(surface, previous, line) : null;
+        if (link != null && isFasterToFeed(surface, previous, line, link, approachHeight)) {
+            if (link.getFirst()[1] > previous.heights[previous.last]) {
+                feed(gcodePath, height(link.getFirst()[1]));
+            }
+            for (int i = 1; i < link.size(); i++) {
+                feed(gcodePath, position(link.get(i)[0], link.get(i)[1]));
+            }
+            feed(gcodePath, angle(angle));
+            if (startHeight < link.getLast()[1]) {
+                feed(gcodePath, height(startHeight));
+            }
+        } else {
+            moveTo(gcodePath, surface.positions[line.first], angle, safeHeight);
+            gcodePath.addSegment(SegmentType.MOVE, height(approachHeight));
+            gcodePath.addSegment(new Segment(SegmentType.POINT, height(startHeight), null, null, source.getFeedRate()));
         }
 
-        double angle = surface.angles[angleIndex];
-        for (int step = firstEngaged; step <= lastEngaged; step++) {
-            int i = reverse ? heights.length - 1 - step : step;
-            double height = Math.max(layer, heights[i] + stockToLeave);
-            if (step == firstEngaged) {
-                moveTo(gcodePath, surface.positions[i], angle, safeHeight);
-                gcodePath.addSegment(new Segment(SegmentType.POINT, height(height), null, null, source.getFeedRate()));
-            } else {
-                feed(gcodePath, position(surface.positions[i], height));
-            }
+        List<double[]> path = surfacePath(surface.positions, line.heights, line.first, line.last, PATH_TOLERANCE);
+        for (int i = 1; i < path.size(); i++) {
+            feed(gcodePath, position(path.get(i)[0], path.get(i)[1]));
         }
-        gcodePath.addSegment(SegmentType.MOVE, height(safeHeight));
-        return true;
+    }
+
+    private static boolean isNextTo(RoughingLine previous, RoughingLine line, Surface surface) {
+        if (previous == null || previous.layerIndex != line.layerIndex) {
+            return false;
+        }
+        int steps = Math.abs(previous.angleIndex - line.angleIndex);
+        return steps == 1 || steps == surface.angles.length - 1;
+    }
+
+    /**
+     * The path along the line before, from its end to where the next line starts, high enough to
+     * clear the model along both lines so that the stock can be turned at the end of it. The tool
+     * is wide enough to cover the stock between two lines next to each other, so the model that
+     * passes under it while turning is within what was sampled for the two lines.
+     */
+    private static List<double[]> linkPath(Surface surface, RoughingLine previous, RoughingLine line) {
+        double[] heights = new double[surface.positions.length];
+        for (int i = Math.min(previous.last, line.first); i <= Math.max(previous.last, line.first); i++) {
+            heights[i] = Math.max(previous.heights[i], line.heights[i]);
+        }
+        return surfacePath(surface.positions, heights, previous.last, line.first, PATH_TOLERANCE);
+    }
+
+    /**
+     * Whether following the model to the next line and turning the stock there takes less time than
+     * lifting out and plunging back down, which is mostly the time it takes to plunge.
+     */
+    private boolean isFasterToFeed(Surface surface, RoughingLine previous, RoughingLine line, List<double[]> link, double approachHeight) {
+        double angleStep = Math.toRadians(360d / surface.angles.length);
+        double length = Math.abs(link.getFirst()[1] - previous.heights[previous.last])
+                + link.getLast()[1] * angleStep
+                + Math.abs(link.getLast()[1] - line.heights[line.first]);
+        for (int i = 1; i < link.size(); i++) {
+            length += Math.hypot(link.get(i)[0] - link.get(i - 1)[0], link.get(i)[1] - link.get(i - 1)[1]);
+        }
+        double plungeDepth = approachHeight - line.heights[line.first];
+        return length / Math.max(source.getFeedRate(), 1) <= plungeDepth / Math.max(settings.getPlungeSpeed(), 1);
     }
 
     private void moveTo(GcodePath gcodePath, double position, double angle, double safeHeight) {
@@ -283,5 +350,12 @@ public class RotaryHeightMapToolPath extends AbstractToolPath {
      * along the rotary axis.
      */
     private record Surface(double[] angles, double[] positions, double[][] heights) {
+    }
+
+    /**
+     * The part of a line cut in a layer, from the first to the last position in the direction it is
+     * cut, and the height of the tool tip at each position along the line.
+     */
+    private record RoughingLine(int angleIndex, int layerIndex, int first, int last, double[] heights) {
     }
 }

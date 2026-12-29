@@ -19,9 +19,10 @@
 package com.willwinder.ugs.designer.entities.cuttable;
 
 /**
- * How many sides a 3D model on a rotary axis is carved from by the {@link MeshStrategy#INDEXED_FINISH},
- * with the stock held still for each side. Seen from a fixed side the tool reaches the parts of the
- * model that face the rotary axis, which a tool pointing at the rotary axis cannot.
+ * How many sides a 3D model on a rotary axis is carved from by the
+ * {@link MeshStrategy#INDEXED_ROUGHING} and {@link MeshStrategy#INDEXED_FINISH}, with the stock held
+ * still for each side. Seen from a fixed side the tool reaches the parts of the model that face the
+ * rotary axis, which a tool pointing at the rotary axis cannot.
  *
  * @author Joacim Breiler
  */

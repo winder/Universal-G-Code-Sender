@@ -18,6 +18,7 @@
  */
 package com.willwinder.universalgcodesender.fx.component.designer.editor;
 
+import com.willwinder.ugs.designer.actions.DepthAction;
 import com.willwinder.ugs.designer.actions.ResizeAction;
 import com.willwinder.ugs.designer.actions.UndoActionList;
 import com.willwinder.ugs.designer.actions.UndoableAction;
@@ -36,7 +37,10 @@ import java.awt.geom.NoninvertibleTransformException;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * Drags one of the resize handles. The anchor is the corner or edge that stays fixed. Corner
@@ -61,7 +65,7 @@ final class ResizeGesture implements Gesture {
     private Size currentSize;
     private Point2D originalPosition;
     private Point2D startDesign;
-    private List<ModelDepth> modelDepths;
+    private Map<MeshModel, Double> modelDepths;
     private double depthScale = 1;
 
     // Only set while resizing a single item along its own axes
@@ -94,8 +98,7 @@ final class ResizeGesture implements Gesture {
         modelDepths = selection.getSelection().stream()
                 .filter(MeshModel.class::isInstance)
                 .map(MeshModel.class::cast)
-                .map(ModelDepth::of)
-                .toList();
+                .collect(Collectors.toMap(model -> model, MeshModel::getDepth));
         depthScale = 1;
     }
 
@@ -118,7 +121,7 @@ final class ResizeGesture implements Gesture {
             ResizeUtils.performScaling(context.selection(), anchor, currentSize, newSize);
         }
         currentSize = newSize;
-        modelDepths.forEach(depth -> depth.scale(depthScale));
+        modelDepths.forEach((model, depth) -> model.setDepth(depth * depthScale));
         context.state().setReadout("%.1f × %.1f".formatted(newSize.getWidth(), newSize.getHeight()), design);
         context.render();
     }
@@ -128,7 +131,7 @@ final class ResizeGesture implements Gesture {
         if (originalSize == null) {
             return;
         }
-        modelDepths.forEach(depth -> depth.scale(1));
+        modelDepths.forEach(MeshModel::setDepth);
         UndoableAction action = null;
         if (frame != null) {
             restoreOriginalTransforms();
@@ -147,7 +150,9 @@ final class ResizeGesture implements Gesture {
         }
         if (action != null) {
             if (!modelDepths.isEmpty() && depthScale != 1) {
-                action = new UndoActionList(List.of(action, new DepthAction(modelDepths, depthScale)));
+                Map<MeshModel, Double> scaledDepths = new HashMap<>();
+                modelDepths.forEach((model, depth) -> scaledDepths.put(model, depth * depthScale));
+                action = new UndoActionList(List.of(action, new DepthAction(modelDepths, scaledDepths)));
             }
             action.redo();
             context.undoManager().addAction(action);
@@ -347,38 +352,6 @@ final class ResizeGesture implements Gesture {
 
     private static void notifyResized(Entity entity) {
         entity.notifyEvent(new EntityEvent(entity, EventType.RESIZED));
-    }
-
-    /**
-     * The depth of a 3D model before the resize, from its start depth to its target depth.
-     */
-    private record ModelDepth(MeshModel model, double depth) {
-        static ModelDepth of(MeshModel model) {
-            return new ModelDepth(model, model.getTargetDepth() - model.getStartDepth());
-        }
-
-        void scale(double factor) {
-            model.setTargetDepth(model.getStartDepth() + depth * factor);
-        }
-    }
-
-    /**
-     * Scales the depth of 3D models on redo and restores it on undo.
-     */
-    private record DepthAction(List<ModelDepth> depths, double factor) implements UndoableAction {
-        DepthAction {
-            depths = List.copyOf(depths);
-        }
-
-        @Override
-        public void redo() {
-            depths.forEach(depth -> depth.scale(factor));
-        }
-
-        @Override
-        public void undo() {
-            depths.forEach(depth -> depth.scale(1));
-        }
     }
 
     /**

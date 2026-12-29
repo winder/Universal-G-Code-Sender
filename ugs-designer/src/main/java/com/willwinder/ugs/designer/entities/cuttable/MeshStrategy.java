@@ -20,15 +20,16 @@ package com.willwinder.ugs.designer.entities.cuttable;
 
 /**
  * How a 3D model is carved. Roughing clears the stock in layers down to the stock-to-leave amount
- * and finishing follows the surface of the model. On a rotary axis the indexed finish carves the
- * model from a number of fixed sides instead of while turning the stock, which reaches the parts of
- * the model facing the rotary axis, see {@link IndexedSides}.
+ * and finishing follows the surface of the model. On a rotary axis the indexed roughing and finish
+ * carve the model from a number of fixed sides instead of while turning the stock, which reaches the
+ * parts of the model facing the rotary axis, see {@link IndexedSides}.
  *
  * @author Joacim Breiler
  */
 public enum MeshStrategy {
     ROUGHING("Roughing"),
     FINISH("Finish"),
+    INDEXED_ROUGHING("Indexed roughing"),
     INDEXED_FINISH("Indexed finish");
 
     private final String label;
@@ -39,5 +40,19 @@ public enum MeshStrategy {
 
     public String getLabel() {
         return label;
+    }
+
+    /**
+     * Whether the model is carved from fixed sides, which needs a rotary axis.
+     */
+    public boolean isIndexed() {
+        return this == INDEXED_ROUGHING || this == INDEXED_FINISH;
+    }
+
+    /**
+     * Whether the stock is cleared in layers down to the stock to leave.
+     */
+    public boolean isRoughing() {
+        return this == ROUGHING || this == INDEXED_ROUGHING;
     }
 }

@@ -174,6 +174,39 @@ public class MeshModelTest {
     }
 
     @Test
+    public void setStrategy_shouldRoughAndOfferTheIndexedSidesWithAnIndexedRoughing() {
+        MeshModel model = createBox();
+        model.setRotaryAxis(RotaryAxis.A);
+
+        model.setStrategy(MeshStrategy.INDEXED_ROUGHING);
+
+        assertTrue(model.isRoughing());
+        assertTrue(model.getSettings().contains(EntitySetting.ROTARY_INDEXED_SIDES));
+    }
+
+    @Test
+    public void setRoughing_shouldKeepTheIndexedRoughing() {
+        MeshModel model = createBox();
+        model.setRotaryAxis(RotaryAxis.A);
+        model.setStrategy(MeshStrategy.INDEXED_ROUGHING);
+
+        model.setRoughing(true);
+
+        assertEquals(MeshStrategy.INDEXED_ROUGHING, model.getStrategy());
+    }
+
+    @Test
+    public void setRotaryAxis_shouldFallBackToRoughingWithoutARotaryAxis() {
+        MeshModel model = createBox();
+        model.setRotaryAxis(RotaryAxis.A);
+        model.setStrategy(MeshStrategy.INDEXED_ROUGHING);
+
+        model.setRotaryAxis(RotaryAxis.NONE);
+
+        assertEquals(MeshStrategy.ROUGHING, model.getStrategy());
+    }
+
+    @Test
     public void getPlacedMesh_shouldCenterTheModelOnTheRotaryAxis() {
         MeshModel model = createBox();
         model.setPosition(new Point2D.Double(100, 50));
@@ -187,6 +220,19 @@ public class MeshModelTest {
         assertEquals(0, bounds.getCenterY(), 0.0001);
         assertEquals(-2, placed.getMinZ(), 0.0001);
         assertEquals(2, placed.getMaxZ(), 0.0001);
+    }
+
+    @Test
+    public void getPlacedMesh_shouldMakeARotaryModelAsDeepAsFromItsStartDepthToItsTargetDepth() {
+        MeshModel model = createBox();
+        model.setRotaryAxis(RotaryAxis.A);
+        model.setStartDepth(1);
+        model.setTargetDepth(9);
+
+        StlMesh placed = model.getPlacedMesh();
+
+        assertEquals(-4, placed.getMinZ(), 0.0001);
+        assertEquals(4, placed.getMaxZ(), 0.0001);
     }
 
     @Test

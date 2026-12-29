@@ -61,6 +61,8 @@ public class ToolEditorPane extends VBox {
     private final EndmillShapeComboBox shapeCombo = new EndmillShapeComboBox();
     private final UnitTextField angleField;
     private final SettingsRow angleRow;
+    private final UnitTextField taperField;
+    private final SettingsRow taperRow;
     private final UnitTextField diameterField;
     private final ComboBox<UnitUtils.Units> diameterUnitCombo;
     private final UnitTextField feedField;
@@ -124,6 +126,8 @@ public class ToolEditorPane extends VBox {
 
         angleField = field(Unit.DEGREE);
         angleRow = new SettingsRow(Localization.getString("designer.tool-editor.v-bit-angle"), angleField);
+        taperField = field(Unit.DEGREE);
+        taperRow = new SettingsRow(Localization.getString("designer.tool-editor.taper-angle"), Localization.getString("designer.tool-editor.taper-angle.tooltip"), taperField);
 
         diameterField = field(Unit.MM);
         diameterUnitCombo = new ComboBox<>(FXCollections.observableArrayList(UnitUtils.Units.MM, UnitUtils.Units.INCH));
@@ -158,7 +162,7 @@ public class ToolEditorPane extends VBox {
         errorLabel.setStyle("-fx-text-fill: #b00020;");
         errorLabel.setWrapText(true);
 
-        editable = List.of(nameField, toolNumberSpinner, shapeCombo, angleField, diameterField, diameterUnitCombo,
+        editable = List.of(nameField, toolNumberSpinner, shapeCombo, angleField, taperField, diameterField, diameterUnitCombo,
                 feedField, plungeField, depthField, reachField, stepOverField, spindleSpeedField, spindleDirectionCombo);
 
         getChildren().addAll(
@@ -166,6 +170,7 @@ public class ToolEditorPane extends VBox {
                 new SettingsRow(Localization.getString("designer.tool-editor.tool-number"), toolNumberSpinner),
                 new SettingsRow(Localization.getString("designer.tool-editor.shape"), shapeCombo),
                 angleRow,
+                taperRow,
                 new Separator(),
                 new SettingsRow(Localization.getString("designer.tool-editor.diameter"), diameterBox),
                 new Separator(),
@@ -220,6 +225,7 @@ public class ToolEditorPane extends VBox {
             plungeField.setValue(convert(tool.getPlungeSpeed(), Unit.MM_PER_MINUTE, feedUnit));
             depthField.setValue(convert(tool.getDepthPerPass(), Unit.MM, depthUnit));
             reachField.setValue(convert(tool.getToolReach(), Unit.MM, depthUnit));
+            taperField.setValue(tool.getTaperAngleDegrees());
             stepOverField.setValue(StepOver.toPercent(tool.getStepOverPercent()));
             spindleSpeedField.setValue(tool.getMaxSpindleSpeed());
             spindleDirectionCombo.setValue(tool.getSpindleDirection());
@@ -248,6 +254,7 @@ public class ToolEditorPane extends VBox {
         edited.setPlungeSpeed((int) Math.round(convert(plungeField.getValue(), feedUnit, Unit.MM_PER_MINUTE)));
         edited.setDepthPerPass(convert(depthField.getValue(), depthUnit, Unit.MM));
         edited.setToolReach(convert(reachField.getValue(), depthUnit, Unit.MM));
+        edited.setTaperAngleDegrees(edited.getShape().supportsTaper() ? taperField.getValue() : 0);
         edited.setStepOverPercent(clampFraction(StepOver.toFraction(stepOverField.getValue())));
         edited.setMaxSpindleSpeed((int) Math.round(spindleSpeedField.getValue()));
         edited.setSpindleDirection(spindleDirectionCombo.getValue());
@@ -295,6 +302,9 @@ public class ToolEditorPane extends VBox {
         boolean show = shapeCombo.getSelectedShape() == EndmillShape.V_BIT;
         angleRow.setVisible(show);
         angleRow.setManaged(show);
+        boolean showTaper = shapeCombo.getSelectedShape().supportsTaper();
+        taperRow.setVisible(showTaper);
+        taperRow.setManaged(showTaper);
     }
 
     private UnitTextField field(Unit unit) {
