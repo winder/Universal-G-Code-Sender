@@ -52,6 +52,12 @@ import java.util.List;
 public class ToolPathUtils {
     public static final GeometryFactory GEOMETRY_FACTORY = new GeometryFactory();
 
+    /**
+     * The outermost ring runs along the edge of the shell, so without some slack in millimeters
+     * rounding errors would make movements along that edge look like they leave it
+     */
+    private static final double SHELL_TOLERANCE = 0.001;
+
     private ToolPathUtils() {
     }
 
@@ -183,7 +189,7 @@ public class ToolPathUtils {
             }
         }
         List<Geometry> merged = dissolveSeams(polygons, factory);
-        return merged.size() == 1 ? merged.get(0) : factory.buildGeometry(merged);
+        return merged.size() == 1 ? merged.getFirst() : factory.buildGeometry(merged);
     }
 
     /**
@@ -225,7 +231,7 @@ public class ToolPathUtils {
                 }
             }
             if (members.size() == 1) {
-                result.add(members.get(0));
+                result.add(members.getFirst());
             } else if (members.size() > 1) {
                 Geometry union = OverlayNGRobust.union(factory.buildGeometry(members));
                 for (int i = 0; i < union.getNumGeometries(); i++) {
@@ -389,7 +395,15 @@ public class ToolPathUtils {
         addGeometriesToCoordinatesList(shell, geometries, coordinateList, currentDepth, true);
     }
 
+    /**
+     * Adds the geometries as runs to the coordinate list. Consecutive geometries are joined into a
+     * single run when the tool can move straight between them without leaving the shell, otherwise a
+     * new run is started so that the tool is lifted in between.
+     *
+     * @param shell the area that the centre of the tool may move within
+     */
     public static void addGeometriesToCoordinatesList(Geometry shell, List<Geometry> geometries, List<List<PartialPosition>> coordinateList, double currentDepth, boolean clockwise) {
+        PreparedGeometry reachableArea = PreparedGeometryFactory.prepare(shell.buffer(SHELL_TOLERANCE));
         Geometry previousGeometry = null;
         List<PartialPosition> geometryLine = new ArrayList<>();
         for (int x = 0; x < geometries.size(); x++) {
@@ -409,7 +423,7 @@ public class ToolPathUtils {
                 PartialPosition nextPosition = toPartialPosition(firstCoordinate, currentDepth);
 
                 LineString lineString = ToolPathUtils.createLineString(fromPosition, nextPosition);
-                if (shell.crosses(lineString) || geometry.getClass().equals(LineString.class)) {
+                if (!reachableArea.covers(lineString) || geometry.getClass().equals(LineString.class)) {
                     coordinateList.add(geometryLine);
                     geometryLine = new ArrayList<>();
                 }
