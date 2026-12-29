@@ -328,14 +328,15 @@ public final class GerberReader implements DesignReader {
                 }
 
                 case 4 -> {
-                    // Polygon: 4, exposure, vertices, x1,y1,...
+                    // Polygon: 4, exposure, vertices, x1,y1,..., rotation
                     if (p.length < 6) break;
                     int vertices = Integer.parseInt(p[2]);
                     primitives.add(new Polygon(
                             vertices,
                             Arrays.stream(Arrays.copyOfRange(p, 3, p.length - 1))
                                     .map(this::parseExpr)
-                                    .toList()
+                                    .toList(),
+                            parseExpr(p[p.length - 1])
                     ));
                 }
 
@@ -551,14 +552,9 @@ public final class GerberReader implements DesignReader {
                 double h = cl.height().eval(params);
                 double cx = cl.cx().eval(params);
                 double cy = cl.cy().eval(params);
-                double rot = cl.rotation().eval(params);
 
                 Shape rect = new Rectangle2D.Double(cx - w / 2, cy - h / 2, w, h);
-
-                AffineTransform tx = new AffineTransform();
-                tx.rotate(Math.toRadians(rot));
-                tx.translate(x, y);
-                addEntity(new Path(tx.createTransformedShape(rect)));
+                addMacroShape(rect, x, y, cl.rotation(), params);
             } else if (prim instanceof Circle cp) {
                 double diameter = cp.diameter().eval(aperture.params());
                 double cx = cp.cx().eval(aperture.params());
@@ -592,10 +588,7 @@ public final class GerberReader implements DesignReader {
                     p.lineTo(vx[i], vy[i]);
                 }
                 p.closePath();
-
-                AffineTransform tx = new AffineTransform();
-                tx.translate(x, y);
-                addEntity(new Path(tx.createTransformedShape(p)));
+                addMacroShape(p, x, y, pp.rotation(), params);
             } else if (prim instanceof VectorLine vl) {
                 double[] params = aperture.params();
                 double x1 = vl.x1().eval(params);
@@ -603,7 +596,6 @@ public final class GerberReader implements DesignReader {
                 double x2 = vl.x2().eval(params);
                 double y2 = vl.y2().eval(params);
                 double width = vl.width().eval(params);
-                double rot = vl.rotation().eval(params);
 
                 Shape line = new Line2D.Double(x1, y1, x2, y2);
                 BasicStroke stroke = new BasicStroke(
@@ -612,14 +604,22 @@ public final class GerberReader implements DesignReader {
                         BasicStroke.JOIN_MITER
                 );
 
-                Shape stroked = stroke.createStrokedShape(line);
-
-                AffineTransform tx = new AffineTransform();
-                tx.rotate(Math.toRadians(rot));
-                tx.translate(x, y);
-                addEntity(new Path(tx.createTransformedShape(stroked)));
+                addMacroShape(stroke.createStrokedShape(line), x, y, vl.rotation(), params);
             }
         }
+    }
+
+    /**
+     * Rotates the shape around the origin of the macro and moves it to the position of the flash
+     */
+    private void addMacroShape(Shape shape, double x, double y, Expression rotation, double[] params) {
+        // All macro values are scaled to millimeters, this needs to be reverted for the angle
+        double degrees = rotation.eval(params) / scaleToMM(1);
+
+        AffineTransform tx = new AffineTransform();
+        tx.translate(x, y);
+        tx.rotate(Math.toRadians(degrees));
+        addEntity(new Path(tx.createTransformedShape(shape)));
     }
 
     private void finalizeRegion() {

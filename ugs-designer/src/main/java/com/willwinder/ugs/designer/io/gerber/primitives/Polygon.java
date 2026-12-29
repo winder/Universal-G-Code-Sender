@@ -22,5 +22,7 @@ import com.willwinder.ugs.designer.io.gerber.expressions.Expression;
 
 import java.util.List;
 
-public record Polygon(int vertices, List<Expression> params) implements Primitive {
+public record Polygon(int vertices,
+                      List<Expression> params,
+                      Expression rotation) implements Primitive {
 }
