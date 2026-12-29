@@ -276,6 +276,18 @@ public class GerberReaderTest {
     }
 
     @Test
+    public void readRotatedMacroShouldRotateAroundItsOwnPosition() {
+        assertFlashedMacroBounds("MM", "21,1,2,1,0,0,$1", 9.5, 19, 1, 2);
+        assertFlashedMacroBounds("MM", "20,1,1,-1,0,1,0,$1", 9.5, 19, 1, 2);
+        assertFlashedMacroBounds("MM", "4,1,4,-1,-0.5,1,-0.5,1,0.5,-1,0.5,-1,-0.5,$1", 9.5, 19, 1, 2);
+    }
+
+    @Test
+    public void readRotatedMacroInInchesShouldNotScaleTheAngle() {
+        assertFlashedMacroBounds("IN", "21,1,0.2,0.1,0,0,$1", 252.73, 505.46, 2.54, 5.08);
+    }
+
+    @Test
     public void readCounterClockwiseArc() {
         // The lower right corner of an outline with a radius of 2 mm around (10, 2)
         assertCenterLineBounds("""
@@ -316,6 +328,27 @@ public class GerberReaderTest {
                 X0Y2000000D01*
                 G03X2000000Y0I2000000J0D01*
                 """, 0, 0, 12, 10);
+    }
+
+    /**
+     * Flashes the macro at X10 Y20 with a rotation of 90 degrees
+     */
+    private static void assertFlashedMacroBounds(String units, String macro, double x, double y, double width, double height) {
+        String data = """
+                %%FSLAX36Y36*%%
+                %%MO%s*%%
+                %%AMMACRO1*%s*%%
+                %%ADD10MACRO1,90.0*%%
+                D10*
+                X10000000Y20000000D03*
+                M02*
+                """.formatted(units, macro);
+        Design design = new GerberReader().read(IOUtils.toInputStream(data, StandardCharsets.UTF_8)).orElseThrow();
+        Rectangle2D bounds = design.getEntities().get(0).getBounds();
+        assertEquals(x, bounds.getX(), 0.001);
+        assertEquals(y, bounds.getY(), 0.001);
+        assertEquals(width, bounds.getWidth(), 0.001);
+        assertEquals(height, bounds.getHeight(), 0.001);
     }
 
     private static void assertCenterLineBounds(String operations, double x, double y, double width, double height) {
