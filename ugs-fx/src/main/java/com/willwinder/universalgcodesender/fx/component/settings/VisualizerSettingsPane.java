@@ -124,9 +124,12 @@ public class VisualizerSettingsPane extends BorderPane {
     private void addColorSettings() {
         SwitchButton showGcode = new SwitchButton();
         showGcode.selectedProperty().bindBidirectional(VisualizerSettings.getInstance().showGcodeModelProperty());
+        SwitchButton shadeGcode = new SwitchButton();
+        shadeGcode.selectedProperty().bindBidirectional(VisualizerSettings.getInstance().shadeGcodeModelProperty());
         settingsGroup.getChildren().add(new BorderedTitledPane(Localization.getString("platform.visualizer.gcodeModel"),
                 new VBox(10,
                         new SettingsRow(Localization.getString("platform.visualizer.model"), showGcode),
+                        new SettingsRow(Localization.getString("platform.visualizer.shading"), Localization.getString("platform.visualizer.shading.desc"), shadeGcode),
                         createColorSetting(Localization.getString("platform.visualizer.color.background"), VisualizerSettings.getInstance().colorBackgroundProperty()),
                         createColorSetting(Localization.getString("platform.visualizer.color.rapid"), VisualizerSettings.getInstance().colorRapidProperty()),
                         createColorSetting(Localization.getString("platform.visualizer.color.linear.min.speed"), VisualizerSettings.getInstance().colorFeedMinProperty()),

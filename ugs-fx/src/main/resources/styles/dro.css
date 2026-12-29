@@ -3,7 +3,7 @@
 .highlightable-label {
     -fx-font-weight: bold;
     -fx-text-alignment: center;
-    -fx-padding: 5px 12px;
+    -fx-padding: 0.24em 0.58em;
     -fx-font-size: 1.6em;
     -fx-alignment: center;
     -fx-background-radius: 8px;
@@ -61,7 +61,7 @@
 
 .axis-label .units {
     -fx-font-size: 0.8em;
-    -fx-padding: 0 0 4 4;
+    -fx-padding: 0 0 0.24em 0.24em;
 }
 
 .axis-label:disabled .label,

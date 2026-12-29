@@ -1,5 +1,6 @@
 package com.willwinder.universalgcodesender.fx.component.dro;
 
+import com.willwinder.universalgcodesender.fx.settings.Settings;
 import com.willwinder.universalgcodesender.CapabilitiesConstants;
 import com.willwinder.universalgcodesender.model.Unit;
 import com.willwinder.universalgcodesender.model.UnitUtils;
@@ -18,6 +19,7 @@ import javafx.geometry.Insets;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Priority;
+import javafx.scene.text.Font;
 
 import java.util.EnumMap;
 import java.text.DecimalFormat;
@@ -28,12 +30,21 @@ import java.util.Optional;
 public class MachineStatusPane extends GridPane {
 
     private static final int AXIS_START_ROW = 1;
+    private static final int ICON_SIZE = 24;
+    private static final int SPACING = 10;
+    private static final double MIN_SCALE = 0.6;
 
     private final BackendAPI backend;
     private final StateLabel state;
     private final Map<Axis, AxisRow> axisLabels = new EnumMap<>(Axis.class);
     private final HighlightableLabel feedRate;
     private final HighlightableLabel spindleSpeed;
+    private final Icon feedRateIcon = new Icon("icons/gauge.svg", ICON_SIZE);
+    private final Icon spindleSpeedIcon = new Icon("icons/tool.svg", ICON_SIZE);
+    private double scale = 1;
+    private double fullSizeHeight;
+    private double smallestHeight;
+    private boolean heightsMeasured;
     private final DecimalFormat decimalFormatter = new DecimalFormat("0.000");
 
     public MachineStatusPane() {
@@ -45,16 +56,81 @@ public class MachineStatusPane extends GridPane {
 
         setColumnConstraints();
 
-        setPadding(new Insets(10, 10, 10, 10));
+        setPadding(new Insets(SPACING));
         state = new StateLabel();
         add(state, row++, 0, 2, 1);
 
-        feedRate = new HighlightableLabel("0", new Icon("icons/gauge.svg", 24));
-        spindleSpeed = new HighlightableLabel("0", new Icon("icons/tool.svg", 24));
+        feedRate = new HighlightableLabel("0", feedRateIcon);
+        spindleSpeed = new HighlightableLabel("0", spindleSpeedIcon);
         add(feedRate, 0, row);
         add(spindleSpeed, 1, row);
 
+        Settings.getInstance().showMachinePositionProperty().addListener((_, _, _) -> invalidateHeights());
+        feedRate.visibleProperty().addListener((_, _, _) -> invalidateHeights());
+        spindleSpeed.visibleProperty().addListener((_, _, _) -> invalidateHeights());
+
         updateState();
+    }
+
+    /**
+     * Returns the height needed to show everything without scaling it down
+     */
+    public double getFullSizeHeight() {
+        measureHeights();
+        return fullSizeHeight;
+    }
+
+    /**
+     * Returns the height needed when everything is scaled down as far as it can be while still being readable
+     */
+    public double getSmallestHeight() {
+        measureHeights();
+        return smallestHeight;
+    }
+
+    @Override
+    protected void layoutChildren() {
+        measureHeights();
+        double sizeRatio = Math.clamp((getHeight() - smallestHeight) / (fullSizeHeight - smallestHeight), 0, 1);
+        setScale(Math.floor(100 * (MIN_SCALE + sizeRatio * (1 - MIN_SCALE))) / 100);
+        super.layoutChildren();
+    }
+
+    private void measureHeights() {
+        if (heightsMeasured) {
+            return;
+        }
+
+        double currentScale = scale;
+        setScale(MIN_SCALE);
+        applyCss();
+        smallestHeight = computeMinHeight(-1);
+        setScale(1);
+        applyCss();
+        fullSizeHeight = computePrefHeight(-1);
+        setScale(currentScale);
+        heightsMeasured = true;
+    }
+
+    private void invalidateHeights() {
+        heightsMeasured = false;
+        requestLayout();
+    }
+
+    private void setScale(double newScale) {
+        if (scale == newScale) {
+            return;
+        }
+
+        scale = newScale;
+        // The style sheet uses sizes relative to this font size
+        setStyle("-fx-font-size: " + Font.getDefault().getSize() * scale + "px");
+        double verticalSpacing = Math.floor(SPACING * scale);
+        setPadding(new Insets(verticalSpacing, SPACING, verticalSpacing, SPACING));
+        setVgap(verticalSpacing);
+        feedRateIcon.setTargetSize(ICON_SIZE * scale);
+        spindleSpeedIcon.setTargetSize(ICON_SIZE * scale);
+        applyCss();
     }
 
     private void setColumnConstraints() {
@@ -69,8 +145,8 @@ public class MachineStatusPane extends GridPane {
         c1.setPercentWidth(50);
         getColumnConstraints().setAll(c0, c1);
 
-        setHgap(10);
-        setVgap(10);
+        setHgap(SPACING);
+        setVgap(SPACING);
     }
 
     private void onUGSEvent(UGSEvent event) {
@@ -89,7 +165,8 @@ public class MachineStatusPane extends GridPane {
     }
 
     private boolean shouldShowAxis(Axis axis, Position workPosition, Position machinePosition) {
-        return containsAxis(workPosition, axis) || containsAxis(machinePosition, axis);
+        return backend.getSettings().isAxisEnabled(axis) &&
+                (containsAxis(workPosition, axis) || containsAxis(machinePosition, axis));
     }
 
     private void syncAxisRows(Position workPosition, Position machinePosition) {
@@ -101,9 +178,11 @@ public class MachineStatusPane extends GridPane {
                 axisRow = new AxisRow(axis, this::showWorkCoordinatePopup);
                 axisLabels.put(axis, axisRow);
                 add(axisRow, 0, AXIS_START_ROW, 2, 1);
+                invalidateHeights();
             } else if (!shouldShow && axisRow != null) {
                 getChildren().remove(axisRow);
                 axisLabels.remove(axis);
+                invalidateHeights();
             }
         }
 

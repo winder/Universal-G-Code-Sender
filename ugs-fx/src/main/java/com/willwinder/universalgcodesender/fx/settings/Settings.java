@@ -49,19 +49,19 @@ public class Settings {
     private static final Preferences preferences = Preferences.userNodeForPackage(Settings.class);
     private static Settings instance;
 
-    private final DoubleProperty windowWidth = new SimpleDoubleProperty(loadDouble(WINDOW_WIDTH, 1024));
-    private final DoubleProperty windowHeight = new SimpleDoubleProperty(loadDouble(WINDOW_HEIGHT, 768));
+    private final DoubleProperty windowWidth = new SimpleDoubleProperty(loadDouble(WINDOW_WIDTH, 1280));
+    private final DoubleProperty windowHeight = new SimpleDoubleProperty(loadDouble(WINDOW_HEIGHT, 720));
     private final DoubleProperty windowPositionX = new SimpleDoubleProperty(loadDouble(WINDOW_POSITION_X, 0));
     private final DoubleProperty windowPositionY = new SimpleDoubleProperty(loadDouble(WINDOW_POSITION_Y, 0));
-    private final DoubleProperty windowDividerLeft = new SimpleDoubleProperty(loadDouble(WINDOW_DIVIDER_LEFT, 0.5));
-    private final DoubleProperty windowDividerContent = new SimpleDoubleProperty(loadDouble(WINDOW_DIVIDER_CONTENT, 0.3));
+    private final DoubleProperty windowDividerLeft = new SimpleDoubleProperty(loadDouble(WINDOW_DIVIDER_LEFT, 0.3));
+    private final DoubleProperty windowDividerContent = new SimpleDoubleProperty(loadDouble(WINDOW_DIVIDER_CONTENT, 0.22));
     private final DoubleProperty windowDividerInspector = new SimpleDoubleProperty(loadDouble(WINDOW_DIVIDER_INSPECTOR, 0.78));
     private final DoubleProperty windowDividerInspectorSections = new SimpleDoubleProperty(loadDouble(WINDOW_DIVIDER_INSPECTOR_SECTIONS, 0.6));
     private final BooleanProperty pendantAutostart = new SimpleBooleanProperty(loadBoolean(PENDANT_AUTOSTART, false));
     private final BooleanProperty showToolbarText = new SimpleBooleanProperty(loadBoolean(SHOW_TOOLBAR_TEXT, false));
     private final BooleanProperty showMachinePosition = new SimpleBooleanProperty(loadBoolean(SHOW_MACHINE_POSITION, false));
     private final IntegerProperty drawerSelectedIndex = new SimpleIntegerProperty(loadInt(DRAWER_SELECTED_INDEX, 0));
-    private final BooleanProperty drawerExpanded = new SimpleBooleanProperty(loadBoolean(DRAWER_EXPANDED, true));
+    private final BooleanProperty drawerExpanded = new SimpleBooleanProperty(loadBoolean(DRAWER_EXPANDED, false));
     private final BooleanProperty windowLeftPaneCollapsed = new SimpleBooleanProperty(loadBoolean(WINDOW_LEFT_PANE_COLLAPSED, false));
     private final BooleanProperty windowRightPaneCollapsed = new SimpleBooleanProperty(loadBoolean(WINDOW_RIGHT_PANE_COLLAPSED, false));
 

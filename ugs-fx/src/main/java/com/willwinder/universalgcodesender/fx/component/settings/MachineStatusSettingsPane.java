@@ -22,9 +22,15 @@ import com.willwinder.universalgcodesender.fx.component.SettingsRow;
 import com.willwinder.universalgcodesender.fx.control.SwitchButton;
 import com.willwinder.universalgcodesender.fx.settings.Settings;
 import com.willwinder.universalgcodesender.i18n.Localization;
+import com.willwinder.universalgcodesender.model.Axis;
+import com.willwinder.universalgcodesender.model.BackendAPI;
+import com.willwinder.universalgcodesender.services.LookupService;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Font;
+
+import java.util.Arrays;
 
 public class MachineStatusSettingsPane extends VBox {
 
@@ -32,6 +38,7 @@ public class MachineStatusSettingsPane extends VBox {
         setSpacing(20);
         addTitleSection();
         addShowMachinePositionSection();
+        addHideAxesSection();
     }
 
     private void addTitleSection() {
@@ -44,5 +51,20 @@ public class MachineStatusSettingsPane extends VBox {
         SwitchButton showMachinePositionToggle = new SwitchButton();
         showMachinePositionToggle.selectedProperty().bindBidirectional(Settings.getInstance().showMachinePositionProperty());
         getChildren().add(new SettingsRow(Localization.getString("settings.showMachinePosition"), showMachinePositionToggle));
+    }
+
+    private void addHideAxesSection() {
+        CheckBox[] axisCheckBoxes = Arrays.stream(Axis.values())
+                .map(this::createHideAxisCheckBox)
+                .toArray(CheckBox[]::new);
+        getChildren().add(new SettingsRow(Localization.getString("settings.hideAxes"), Localization.getString("settings.hideAxes.tooltip"), axisCheckBoxes));
+    }
+
+    private CheckBox createHideAxisCheckBox(Axis axis) {
+        BackendAPI backend = LookupService.lookup(BackendAPI.class);
+        CheckBox checkBox = new CheckBox(axis.name());
+        checkBox.setSelected(!backend.getSettings().isAxisEnabled(axis));
+        checkBox.selectedProperty().addListener((_, _, isHidden) -> backend.getSettings().setAxisEnabled(axis, !isHidden));
+        return checkBox;
     }
 }

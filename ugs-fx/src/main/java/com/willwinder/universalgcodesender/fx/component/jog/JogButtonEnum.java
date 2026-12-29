@@ -42,12 +42,12 @@ public enum JogButtonEnum {
     BUTTON_DIAG_XNEG_YPOS(-1, 1, 0, 0,0,0,"icons/diag-xneg-ypos.svg", null, "Jog X- Y+", Arrays.asList(Axis.X, Axis.Y), ContentDisplay.CENTER, null),
     BUTTON_DIAG_XPOS_YNEG(1, -1, 0, 0,0,0,"icons/diag-xpos-yneg.svg", null, "Jog X+ Y-", Arrays.asList(Axis.X, Axis.Y), ContentDisplay.CENTER, null),
     BUTTON_DIAG_XPOS_YPOS(1, 1, 0, 0,0,0,"icons/diag-xpos-ypos.svg", null, "Jog X+ Y+", Arrays.asList(Axis.X, Axis.Y), ContentDisplay.CENTER, null),
-    BUTTON_APOS(0, 0, 0, 1, 0, 0, null, "A+", "Jog A+", Collections.singletonList(Axis.A), ContentDisplay.CENTER, null),
-    BUTTON_ANEG(0, 0, 0, -1, 0, 0, null, "A-", "Jog A-", Collections.singletonList(Axis.A), ContentDisplay.CENTER, null),
-    BUTTON_BPOS(0, 0, 0, 0, 1, 0, null, "B+", "Jog B+", Collections.singletonList(Axis.B), ContentDisplay.CENTER, null),
-    BUTTON_BNEG(0, 0, 0, 0, -1, 0, null, "B-", "Jog B-", Collections.singletonList(Axis.B), ContentDisplay.CENTER, null),
-    BUTTON_CPOS(0, 0, 0, 0, 0, 1, null, "C+", "Jog C+", Collections.singletonList(Axis.C), ContentDisplay.CENTER, null),
-    BUTTON_CNEG(0, 0, 0, 0, 0, -1, null, "C-", "Jog C-", Collections.singletonList(Axis.C), ContentDisplay.CENTER, null),
+    BUTTON_APOS(0, 0, 0, 1, 0, 0, "icons/zpos.svg", "A+", "Jog A+", Collections.singletonList(Axis.A), ContentDisplay.TOP, null),
+    BUTTON_ANEG(0, 0, 0, -1, 0, 0, "icons/zneg.svg", "A-", "Jog A-", Collections.singletonList(Axis.A), ContentDisplay.BOTTOM, null),
+    BUTTON_BPOS(0, 0, 0, 0, 1, 0, "icons/zpos.svg", "B+", "Jog B+", Collections.singletonList(Axis.B), ContentDisplay.TOP, null),
+    BUTTON_BNEG(0, 0, 0, 0, -1, 0, "icons/zneg.svg", "B-", "Jog B-", Collections.singletonList(Axis.B), ContentDisplay.BOTTOM, null),
+    BUTTON_CPOS(0, 0, 0, 0, 0, 1, "icons/zpos.svg", "C+", "Jog C+", Collections.singletonList(Axis.C), ContentDisplay.TOP, null),
+    BUTTON_CNEG(0, 0, 0, 0, 0, -1, "icons/zneg.svg", "C-", "Jog C-", Collections.singletonList(Axis.C), ContentDisplay.BOTTOM, null),
     BUTTON_CANCEL(0, 0, 0, 0, 0, 0, null, null, "Jog cancel", Collections.emptyList(), ContentDisplay.CENTER, null);
 
     private final int x;

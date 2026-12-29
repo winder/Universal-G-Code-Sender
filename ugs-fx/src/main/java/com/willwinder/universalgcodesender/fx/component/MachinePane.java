@@ -24,20 +24,26 @@ import com.willwinder.universalgcodesender.fx.helper.SplitPaneDividerPersistence
 import com.willwinder.universalgcodesender.fx.settings.Settings;
 import javafx.application.Platform;
 import javafx.geometry.Orientation;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.SplitPane;
+import javafx.scene.layout.Region;
 
 /**
  * The machine status and the jogging controls, stacked in a vertical split whose divider
  * position is persisted.
  */
 public class MachinePane extends SplitPane {
+    private final MachineStatusPane machineStatusPane = new MachineStatusPane();
+    private final JogPane jogPane = new JogPane();
+    private final ScrollPane jogScrollPane = createJogScrollPane(jogPane);
     private boolean dividerPersisted;
 
     public MachinePane() {
         getStyleClass().add("machine-pane");
-        MachineStatusPane machineStatusPane = new MachineStatusPane();
-        getItems().addAll(machineStatusPane, new JogPane());
+        getItems().addAll(machineStatusPane, jogScrollPane);
         setOrientation(Orientation.VERTICAL);
+        // Allows the pane to shrink with the window, the jog controls will scroll when they no longer fit
+        setMinHeight(0);
 
         // The divider can only be positioned once the pane is in a scene, and the persistence
         // keeps following the divider afterwards even while the pane is collapsed away.
@@ -48,5 +54,41 @@ public class MachinePane extends SplitPane {
                         this, machineStatusPane, Settings.getInstance().windowDividerLeftProperty()));
             }
         });
+    }
+
+    @Override
+    protected void layoutChildren() {
+        distributeHeight();
+        super.layoutChildren();
+    }
+
+    private void distributeHeight() {
+        double dividerHeight = lookupAll(".split-pane-divider").stream()
+                .filter(divider -> divider.getParent() == this)
+                .mapToDouble(divider -> divider.prefHeight(-1))
+                .sum();
+        double availableHeight = Math.max(0, getHeight() - snappedTopInset() - snappedBottomInset() - dividerHeight);
+        double jogHeight = jogPane.minHeight(-1);
+
+        // The machine status is scaled down first and when that isn't enough the jog controls will scroll
+        double statusHeight = Math.clamp(availableHeight - jogHeight, machineStatusPane.getSmallestHeight(), machineStatusPane.getFullSizeHeight());
+        updateMinHeight(machineStatusPane, statusHeight);
+        updateMinHeight(jogScrollPane, Math.clamp(availableHeight - statusHeight, 0, jogHeight));
+    }
+
+    private static void updateMinHeight(Region region, double height) {
+        if (region.getMinHeight() != height) {
+            region.setMinHeight(height);
+        }
+    }
+
+    private static ScrollPane createJogScrollPane(JogPane jogPane) {
+        ScrollPane scrollPane = new ScrollPane(jogPane);
+        scrollPane.setFitToWidth(true);
+        scrollPane.setFitToHeight(true);
+        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scrollPane.getStyleClass().add("edge-to-edge");
+        scrollPane.setStyle("-fx-background-color: transparent; -fx-background: -fx-base;");
+        return scrollPane;
     }
 }
