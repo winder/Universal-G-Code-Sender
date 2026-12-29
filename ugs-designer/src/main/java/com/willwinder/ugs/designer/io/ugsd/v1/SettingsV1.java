@@ -43,6 +43,8 @@ public class SettingsV1 implements Serializable {
     private Double toolStepOver;
     private Double vBitAngle;
     private Double depthPerPass;
+    private Double toolReach;
+    private Double toolTaperAngle;
     private Double laserDiameter;
     private Boolean stopLaserOnRapids;
     private Integer maxSpindleSpeed;
@@ -75,6 +77,8 @@ public class SettingsV1 implements Serializable {
         result.toolStepOver = settings.getToolStepOver();
         result.vBitAngle = settings.getVBitAngle();
         result.depthPerPass = settings.getDepthPerPass();
+        result.toolReach = settings.getToolReach();
+        result.toolTaperAngle = settings.getToolTaperAngle();
         result.laserDiameter = settings.getLaserDiameter();
         result.stopLaserOnRapids = settings.getStopLaserOnRapids();
         result.maxSpindleSpeed = settings.getMaxSpindleSpeed();
@@ -126,6 +130,12 @@ public class SettingsV1 implements Serializable {
         }
         if (depthPerPass != null) {
             settings.setDepthPerPass(depthPerPass);
+        }
+        if (toolReach != null) {
+            settings.setToolReach(toolReach);
+        }
+        if (toolTaperAngle != null) {
+            settings.setToolTaperAngle(toolTaperAngle);
         }
         if (laserDiameter != null) {
             settings.setLaserDiameter(laserDiameter);

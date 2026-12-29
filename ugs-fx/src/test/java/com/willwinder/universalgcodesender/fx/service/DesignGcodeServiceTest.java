@@ -68,6 +68,17 @@ public class DesignGcodeServiceTest {
     }
 
     @Test
+    public void designChanges_shouldRegenerateWhenAnEntityIsHidden() throws Exception {
+        Rectangle rectangle = new Rectangle(0, 0, 10, 10);
+        controller.getModel().insertEntity(rectangle);
+        service.bind();
+
+        rectangle.setHidden(true);
+
+        verify(backend, timeout(3000)).setGcodeFile(any(File.class));
+    }
+
+    @Test
     public void designChanges_shouldReportBusyUntilTheGcodeIsLoaded() throws Exception {
         service.bind();
 

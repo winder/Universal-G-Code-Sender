@@ -22,7 +22,10 @@ import com.willwinder.ugs.designer.constraint.Constraint;
 import com.willwinder.ugs.designer.constraint.DimensionLine;
 import com.willwinder.ugs.designer.constraint.ShapeSnapping;
 import com.willwinder.ugs.designer.entities.Entity;
+import com.willwinder.ugs.designer.entities.cuttable.MeshModel;
 import com.willwinder.ugs.designer.logic.Controller;
+import com.willwinder.universalgcodesender.fx.component.visualizer.scene.Ray;
+import javafx.geometry.Point3D;
 
 import java.awt.BasicStroke;
 import java.awt.Shape;
@@ -37,12 +40,26 @@ import java.util.function.Predicate;
  * Finds the design entities under a point or inside a rectangle, in design coordinates.
  * Picking uses a tolerance derived from the zoom, so thin outlines stay clickable when zoomed
  * out, and among several hits the smallest wins so shapes drawn inside others stay reachable.
+ * <p>
+ * A 3D model is also hit anywhere its surface is under the pointer, so it can be picked by its
+ * sides and top when the design is viewed at an angle, see {@link #setPointerRay}.
  */
 public final class HitTester {
+    private static final double SAME_POINT_TOLERANCE = 1e-6;
+
     private final Controller controller;
+    private Ray pointerRay;
 
     public HitTester(Controller controller) {
         this.controller = controller;
+    }
+
+    /**
+     * Sets the ray from the camera through the pointer. It is used when picking at the point
+     * where the ray crosses the design plane, to also find the 3D models the ray hits.
+     */
+    public void setPointerRay(Ray pointerRay) {
+        this.pointerRay = pointerRay;
     }
 
     /**
@@ -57,7 +74,7 @@ public final class HitTester {
      */
     public List<Entity> entitiesAt(Point2D point, double tolerance) {
         return candidates().stream()
-                .filter(entity -> hits(entity, point, tolerance))
+                .filter(entity -> hits(entity, point, tolerance) || isModelUnderPointer(entity, point))
                 .sorted(Comparator.comparingDouble(ShapeSnapping::area))
                 .toList();
     }
@@ -92,6 +109,23 @@ public final class HitTester {
 
     private List<Entity> candidates() {
         return controller.getModel().getPickableEntities();
+    }
+
+    private boolean isModelUnderPointer(Entity entity, Point2D point) {
+        if (!(entity instanceof MeshModel model) || pointerRay == null) {
+            return false;
+        }
+        boolean rayThroughPoint = pointerRay.intersectPlaneZ(0)
+                .map(crossing -> crossing.distance(point.getX(), point.getY(), 0) < SAME_POINT_TOLERANCE)
+                .orElse(false);
+        if (!rayThroughPoint) {
+            return false;
+        }
+        Point3D origin = pointerRay.origin();
+        Point3D direction = pointerRay.direction();
+        return model.getPlacedMesh().intersectRay(
+                new double[]{origin.getX(), origin.getY(), origin.getZ()},
+                new double[]{direction.getX(), direction.getY(), direction.getZ()}).isPresent();
     }
 
     private static boolean hits(Entity entity, Point2D point, double tolerance) {

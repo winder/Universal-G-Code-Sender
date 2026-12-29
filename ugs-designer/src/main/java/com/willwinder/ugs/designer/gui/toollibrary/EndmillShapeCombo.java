@@ -37,7 +37,7 @@ public class EndmillShapeCombo extends JComboBox<EndmillShape> {
             public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean isSelected, boolean cellHasFocus) {
                 super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
                 EndmillShape shape = Optional.ofNullable((EndmillShape) value).orElse(EndmillShape.UPCUT);
-                setText(shape.getDisplayName());
+                setText(shape.getLabel());
                 setIcon(new ToolShapeIcon(shape, 16));
                 return this;
             }

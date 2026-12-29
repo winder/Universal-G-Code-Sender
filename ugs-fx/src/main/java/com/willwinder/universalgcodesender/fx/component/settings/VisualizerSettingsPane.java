@@ -77,6 +77,7 @@ public class VisualizerSettingsPane extends BorderPane {
                         new SettingsRow("Snap size", "The spacing of the snap grid.", createSnapSizeField()),
                         createColorSetting("Shape outline color", VisualizerSettings.getInstance().colorDesignShapeOutlineProperty()),
                         createColorSetting("Shape background color", VisualizerSettings.getInstance().colorDesignShapeBackgroundProperty()),
+                        createColorSetting("3D model color", VisualizerSettings.getInstance().colorDesignModelProperty()),
                         createColorSetting("Resize handle color", VisualizerSettings.getInstance().colorDesignResizeProperty()),
                         createColorSetting("Rotation handle color", VisualizerSettings.getInstance().colorDesignRotationProperty()),
                         createColorSetting("Move handle color", VisualizerSettings.getInstance().colorDesignMoveProperty()),

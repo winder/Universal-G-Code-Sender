@@ -93,6 +93,9 @@ final class MarqueeGesture implements Gesture {
         } else if (hit.isPresent()) {
             if (!selection.isSelected(hit.get())) {
                 selection.setSelection(List.of(hit.get()));
+            } else {
+                // A part of a selected 3D model that is seen outside of its frame in a tilted view
+                context.toggleModelRings();
             }
         } else {
             selection.clearSelection();

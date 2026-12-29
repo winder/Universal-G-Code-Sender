@@ -74,6 +74,9 @@ import java.util.function.Predicate;
  * plane, handing them to the tool the designer {@link Controller} says is current. Modifiers
  * such as Shift and Alt are passed on to the tools, unless the combination is what pans or
  * rotates the view. Anything else falls through so the view still pans and rotates.
+ * <p>
+ * The rings that align a 3D model are handled here rather than by a tool, as they can be grabbed
+ * in views from the side where the cursor does not point at the work plane.
  */
 public final class DesignEditor implements InputHandler, OverlayPainter {
     private static final Font READOUT_FONT = Font.font(11);
@@ -116,6 +119,7 @@ public final class DesignEditor implements InputHandler, OverlayPainter {
     private EditorTool currentTool;
     private Tool currentToolType;
     private Point2D lastDesignPoint;
+    private ModelRotationControl modelRotation;
 
     /**
      * @param camera        the visualizer camera, for pixel to millimeter conversions
@@ -180,6 +184,22 @@ public final class DesignEditor implements InputHandler, OverlayPainter {
                 point -> camera.worldUnitsPerPixelAt(new Point3D(point.getX(), point.getY(), 0)));
     }
 
+    /**
+     * The control that aligns the selected 3D model, empty unless the select tool is active.
+     */
+    public Optional<ModelRotationControl> modelRotation() {
+        return isActive() && currentToolType == Tool.SELECT ? Optional.ofNullable(modelRotation) : Optional.empty();
+    }
+
+    /**
+     * The ring of a 3D model under the cursor. The handles for resizing and rotating go first.
+     */
+    private Optional<RotationRing> modelRingAt(PointerEvent event) {
+        return modelRotation()
+                .flatMap(control -> control.ringAt(event))
+                .filter(_ -> toDesign(event).flatMap(design -> HandleSet.handleAt(handles(), design)).isEmpty());
+    }
+
     private static boolean isEditingPress(MouseEvent event) {
         VisualizerSettings settings = VisualizerSettings.getInstance();
         MouseMapping primary = MouseMapping.parse(settings.primaryMouseButtonProperty().get(),
@@ -196,9 +216,15 @@ public final class DesignEditor implements InputHandler, OverlayPainter {
         if (!isActive() || currentTool == null || !claimsPress.test(event.mouse())) {
             return false;
         }
+        Optional<RotationRing> ring = modelRingAt(event);
+        if (ring.isPresent()) {
+            modelRotation.begin(ring.get(), event);
+            requestRender.run();
+            return true;
+        }
         Optional<Point2D> design = toDesign(event);
         if (design.isEmpty()) {
-            return false;
+            return clickModelAboveWorkPlane(event);
         }
         lastDesignPoint = design.get();
         currentTool.onPressed(event, design.get());
@@ -206,8 +232,25 @@ public final class DesignEditor implements InputHandler, OverlayPainter {
         return true;
     }
 
+    /**
+     * Shows or hides the rings of the selected 3D model when it is pressed in a view from the
+     * side, where the cursor does not point at the work plane and the tools can not be used.
+     */
+    private boolean clickModelAboveWorkPlane(PointerEvent event) {
+        if (modelRotation().filter(control -> control.isOverSelectedModel(event)).isEmpty()) {
+            return false;
+        }
+        toolContext.toggleModelRings();
+        requestRender.run();
+        return true;
+    }
+
     @Override
     public void onDragged(PointerEvent event, PointerEvent pressed) {
+        if (modelRotation != null && modelRotation.isDragging()) {
+            modelRotation.drag(event);
+            return;
+        }
         if (currentTool == null) {
             return;
         }
@@ -220,6 +263,10 @@ public final class DesignEditor implements InputHandler, OverlayPainter {
 
     @Override
     public void onReleased(PointerEvent event, PointerEvent pressed) {
+        if (modelRotation != null && modelRotation.isDragging()) {
+            modelRotation.end();
+            return;
+        }
         if (currentTool == null) {
             return;
         }
@@ -233,6 +280,14 @@ public final class DesignEditor implements InputHandler, OverlayPainter {
     @Override
     public boolean onMoved(PointerEvent event) {
         if (isActive() && currentTool != null) {
+            RotationRing ring = modelRingAt(event).orElse(null);
+            modelRotation.hover(ring);
+            if (ring != null) {
+                state.setHoveredHandle(null);
+                state.setHoveredEntity(null);
+                state.setHoveredConstraint(null);
+                return false;
+            }
             toDesign(event).ifPresent(design -> currentTool.onMoved(event, design));
         }
         return false;
@@ -243,6 +298,9 @@ public final class DesignEditor implements InputHandler, OverlayPainter {
         if (!isActive() || currentTool == null) {
             return Optional.empty();
         }
+        if (modelRingAt(event).isPresent()) {
+            return Optional.of(Cursor.HAND);
+        }
         return toDesign(event).flatMap(design -> currentTool.cursorAt(event, design));
     }
 
@@ -252,6 +310,8 @@ public final class DesignEditor implements InputHandler, OverlayPainter {
             return false;
         }
         if (event.getCode() == KeyCode.ESCAPE) {
+            modelRotation.hide();
+            requestRender.run();
             controller.setTool(Tool.SELECT);
             return true;
         }
@@ -375,14 +435,23 @@ public final class DesignEditor implements InputHandler, OverlayPainter {
         if (currentTool != null) {
             currentTool.onSelectionChanged();
         }
+        if (modelRotation != null) {
+            modelRotation.onSelectionChanged();
+        }
         requestRender.run();
     }
 
     private Optional<Point2D> toDesign(PointerEvent event) {
+        if (toolContext != null) {
+            toolContext.hitTester().setPointerRay(event.ray());
+        }
         return event.workPlanePoint().map(point -> new Point2D.Double(point.getX(), point.getY()));
     }
 
-    private void bind(WorkspaceContext workspace) {
+    /**
+     * Edits the design of the workspace, or nothing when it is not a design.
+     */
+    void bind(WorkspaceContext workspace) {
         unbind();
         if (!(workspace instanceof UgsdWorkspaceContext)) {
             requestRender.run();
@@ -392,6 +461,7 @@ public final class DesignEditor implements InputHandler, OverlayPainter {
         toolContext = new ToolContext(controller, camera, new HitTester(controller),
                 new Snapper(() -> VisualizerSettings.getInstance().designSnapGrid()), state, requestRender, textEditor,
                 DesignEditor::editDistance);
+        modelRotation = new ModelRotationControl(toolContext);
         tools.put(Tool.SELECT, new SelectTool(toolContext));
         tools.put(Tool.RECTANGLE, CreateShapeTool.rectangle(toolContext));
         tools.put(Tool.CIRCLE, CreateShapeTool.ellipse(toolContext));
@@ -409,6 +479,10 @@ public final class DesignEditor implements InputHandler, OverlayPainter {
     }
 
     private void unbind() {
+        if (modelRotation != null) {
+            modelRotation.end();
+            modelRotation.hide();
+        }
         if (controller != null) {
             controller.removeListener(controllerListener);
             controller.getModel().getConstraintManager().removeListener(constraintListener);
@@ -419,6 +493,7 @@ public final class DesignEditor implements InputHandler, OverlayPainter {
         }
         controller = null;
         toolContext = null;
+        modelRotation = null;
         currentTool = null;
         currentToolType = null;
         tools.clear();
@@ -439,6 +514,8 @@ public final class DesignEditor implements InputHandler, OverlayPainter {
         if (tool == currentToolType && currentTool != null) {
             return;
         }
+        modelRotation.end();
+        modelRotation.hide();
         if (currentTool != null) {
             currentTool.deactivate();
         }

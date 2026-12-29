@@ -20,9 +20,11 @@ package com.willwinder.universalgcodesender.fx.component.designer;
 
 import com.willwinder.ugs.designer.actions.ChangeFontAction;
 import com.willwinder.ugs.designer.actions.ChangeTextAction;
+import com.willwinder.ugs.designer.actions.DepthAction;
 import com.willwinder.ugs.designer.actions.MoveAction;
 import com.willwinder.ugs.designer.actions.ResizeAction;
 import com.willwinder.ugs.designer.actions.RotateAction;
+import com.willwinder.ugs.designer.actions.UndoActionList;
 import com.willwinder.ugs.designer.actions.UndoableAction;
 import com.willwinder.ugs.designer.entities.Anchor;
 import com.willwinder.ugs.designer.entities.Entity;
@@ -32,8 +34,12 @@ import com.willwinder.ugs.designer.entities.EntitySetting;
 import com.willwinder.ugs.designer.entities.cuttable.Cuttable;
 import com.willwinder.ugs.designer.entities.cuttable.CutType;
 import com.willwinder.ugs.designer.entities.cuttable.Direction;
+import com.willwinder.ugs.designer.entities.cuttable.IndexedSides;
+import com.willwinder.ugs.designer.entities.cuttable.MeshModel;
+import com.willwinder.ugs.designer.entities.cuttable.MeshStrategy;
 import com.willwinder.ugs.designer.entities.cuttable.PlungeType;
 import com.willwinder.ugs.designer.entities.cuttable.Rectangle;
+import com.willwinder.ugs.designer.entities.cuttable.RotaryAxis;
 import com.willwinder.ugs.designer.entities.cuttable.Text;
 import com.willwinder.ugs.designer.entities.cuttable.ToolPathDirection;
 import com.willwinder.ugs.designer.entities.selection.SelectionListener;
@@ -58,11 +64,13 @@ import com.willwinder.universalgcodesender.fx.actions.DesignStitchAction;
 import com.willwinder.universalgcodesender.fx.actions.DesignSubtractAction;
 import com.willwinder.universalgcodesender.fx.actions.DesignUnionAction;
 import com.willwinder.universalgcodesender.fx.component.CollapsibleTitledPane;
+import com.willwinder.universalgcodesender.fx.component.InfoBox;
 import com.willwinder.universalgcodesender.fx.control.ActionButton;
 import com.willwinder.universalgcodesender.fx.control.SwitchButton;
 import com.willwinder.universalgcodesender.fx.control.UnitTextField;
 import com.willwinder.universalgcodesender.fx.helper.Colors;
 import com.willwinder.universalgcodesender.fx.helper.SvgLoader;
+import com.willwinder.universalgcodesender.fx.stage.ToolSettingsStage;
 import com.willwinder.universalgcodesender.fx.service.ActionRegistry;
 import com.willwinder.universalgcodesender.model.Unit;
 import com.willwinder.universalgcodesender.utils.Debouncer;
@@ -78,6 +86,7 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Button;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.FlowPane;
@@ -144,8 +153,37 @@ public class EntitySettingsPanel extends VBox {
             EntitySetting.RASTER_LEVELS,
             EntitySetting.RASTER_INVERT);
 
+    /**
+     * The cut settings that do not apply to a model carved around a rotary axis, where the depth
+     * follows from the model and the stock and the lines always run along the rotary axis.
+     */
+    private static final List<EntitySetting> NON_ROTARY_CUT_KEYS = List.of(
+            EntitySetting.START_DEPTH,
+            EntitySetting.TARGET_DEPTH,
+            EntitySetting.TOOL_PATH_ANGLE);
+
+    /**
+     * The cut settings of 3D models, which come from the models rather than the cut type. The
+     * strategy takes the place of the roughing switch of other height maps.
+     */
+    private static final List<EntitySetting> MESH_CUT_KEYS = List.of(
+            EntitySetting.MESH_STRATEGY,
+            EntitySetting.ROTARY_INDEXED_SIDES);
+
+    /**
+     * The rotary axis to carve 3D models around and its stock, which come from the models rather
+     * than the cut type.
+     */
+    private static final List<EntitySetting> ROTARY_CUT_KEYS = List.of(
+            EntitySetting.ROTARY_AXIS,
+            EntitySetting.ROTARY_STOCK_DIAMETER);
+
+    private static final double QUARTER_TURN = 90;
+
     private static final List<EntitySetting> CUT_KEYS = List.of(
             EntitySetting.CUT_TYPE,
+            EntitySetting.ROTARY_AXIS,
+            EntitySetting.ROTARY_STOCK_DIAMETER,
             EntitySetting.START_DEPTH,
             EntitySetting.TARGET_DEPTH,
             EntitySetting.SPINDLE_SPEED,
@@ -157,6 +195,8 @@ public class EntitySettingsPanel extends VBox {
             EntitySetting.TOOL_PATH_DIRECTION,
             EntitySetting.PLUNGE_TYPE,
             EntitySetting.ROUGHING,
+            EntitySetting.MESH_STRATEGY,
+            EntitySetting.ROTARY_INDEXED_SIDES,
             EntitySetting.FINISHING_PASS,
             EntitySetting.STOCK_TO_LEAVE,
             EntitySetting.FINISHING_PASS_DIRECTION,
@@ -182,6 +222,12 @@ public class EntitySettingsPanel extends VBox {
     private final BooleanProperty aspectRatioLocked = new SimpleBooleanProperty(false);
     private final Map<Entity, Double> aspectRatios = new HashMap<>();
     /**
+     * The size of the selection and the depth of its 3D models when the aspect ratio was captured,
+     * which the depths follow the size from while the aspect ratio is locked.
+     */
+    private final Map<Entity, Size> aspectSizes = new HashMap<>();
+    private final Map<MeshModel, Double> aspectDepths = new HashMap<>();
+    /**
      * Shared across all rows so every label grows to the width of the longest label. Kept for the
      * lifetime of the panel (not per rebuild) so labels don't collapse and re-grow on every event.
      */
@@ -201,6 +247,12 @@ public class EntitySettingsPanel extends VBox {
      */
     private final Debouncer valueRefresh = new Debouncer(Platform::runLater, () -> valueRefreshers.forEach(Runnable::run));
     private Anchor positionAnchor = Anchor.BOTTOM_LEFT;
+
+    /**
+     * Whether the reach of the current tool is unknown, kept up to date with the tool settings.
+     */
+    private final BooleanProperty toolReachUnknown = new SimpleBooleanProperty(false);
+    private final Debouncer toolReachRefresh = new Debouncer(Platform::runLater, this::updateToolReachUnknown);
 
     public EntitySettingsPanel() {
         getStyleClass().add("entity-settings-panel");
@@ -223,7 +275,27 @@ public class EntitySettingsPanel extends VBox {
         ControllerFactory.getController().getModel().getRootEntity().addListener(entityListener);
         selectionManager.addListener(entityListener);
 
+        updateToolReachUnknown();
+        ControllerFactory.getController().getSettings().addListener(toolReachRefresh::call);
+
         rebuild();
+    }
+
+    private void updateToolReachUnknown() {
+        toolReachUnknown.set(!ControllerFactory.getController().getSettings().hasToolReach());
+    }
+
+    /**
+     * Points out that an indexed finish is cut without knowing how deep the tool can go before its
+     * holder hits the stock. Only shown while the tool reach is missing.
+     */
+    private Region toolReachWarning(DoubleProperty labelWidth) {
+        InfoBox warning = new InfoBox("The tool reach is not set, so the tool holder could hit the stock. Click to set it in the tool settings.");
+        warning.setOnAction(() -> new ToolSettingsStage(getScene().getWindow(), ControllerFactory.getController()).show());
+        EntitySettingsRow row = new EntitySettingsRow(labelWidth, "", warning, true);
+        row.visibleProperty().bind(toolReachUnknown);
+        row.managedProperty().bind(toolReachUnknown);
+        return row;
     }
 
     private void rebuild() {
@@ -264,13 +336,30 @@ public class EntitySettingsPanel extends VBox {
             getChildren().add(section("Raster", rasterRows));
         }
 
+        VBox modelRows = buildModelRows(common, cuttables, labelWidth);
+        if (!modelRows.getChildren().isEmpty()) {
+            getChildren().add(section("3D model", modelRows));
+        }
+
         // Which cut settings apply is decided by the cut type alone, as in the classic designer.
         Set<EntitySetting> cutSettings = commonCutTypeSettings(cuttables);
         if (cuttables.stream().noneMatch(Cuttable::hasTabs)) {
             cutSettings.remove(EntitySetting.TAB_COUNT);
         }
+        if (cuttables.stream().anyMatch(EntitySettingsPanel::isRotaryModel)) {
+            NON_ROTARY_CUT_KEYS.forEach(cutSettings::remove);
+        }
+        if (!modelsWithDepth(cuttables).isEmpty()) {
+            cutSettings.remove(EntitySetting.TARGET_DEPTH);
+        }
+        if (cutSettings.contains(EntitySetting.ROUGHING) && common.contains(EntitySetting.MESH_STRATEGY)) {
+            cutSettings.remove(EntitySetting.ROUGHING);
+            MESH_CUT_KEYS.stream().filter(common::contains).forEach(cutSettings::add);
+        }
+        ROTARY_CUT_KEYS.stream().filter(common::contains).forEach(cutSettings::add);
         boolean finishing = cutSettings.contains(EntitySetting.FINISHING_PASS) && cuttables.stream().anyMatch(Cuttable::isFinishingPass);
-        boolean roughing = cutSettings.contains(EntitySetting.ROUGHING) && cuttables.stream().anyMatch(EntitySettingsPanel::isRoughing);
+        boolean roughing = (cutSettings.contains(EntitySetting.ROUGHING) || cutSettings.contains(EntitySetting.MESH_STRATEGY))
+                && cuttables.stream().anyMatch(EntitySettingsPanel::isRoughing);
         if (!finishing) {
             cutSettings.remove(EntitySetting.FINISHING_PASS_DIRECTION);
         }
@@ -279,6 +368,9 @@ public class EntitySettingsPanel extends VBox {
             cutSettings.remove(EntitySetting.STOCK_TO_LEAVE);
         }
         VBox cutRows = buildRows(CUT_KEYS, cutSettings, cuttables, labelWidth);
+        if (cutSettings.contains(EntitySetting.ROTARY_INDEXED_SIDES)) {
+            cutRows.getChildren().add(toolReachWarning(labelWidth));
+        }
         if (!cutRows.getChildren().isEmpty()) {
             getChildren().add(section("Cut", cutRows));
         }
@@ -314,6 +406,90 @@ public class EntitySettingsPanel extends VBox {
                     strip.getChildren().add(button);
                 });
         return strip;
+    }
+
+    private static boolean isRotaryModel(Cuttable cuttable) {
+        return cuttable instanceof MeshModel model && model.isRotary();
+    }
+
+    /**
+     * The selected 3D models when all of the selection is 3D models. Their depth is a size like
+     * their width and height, and is edited with them instead of as a cut setting.
+     */
+    private static List<MeshModel> modelsWithDepth(List<Cuttable> cuttables) {
+        boolean allModels = cuttables.stream().allMatch(MeshModel.class::isInstance);
+        return allModels ? cuttables.stream().map(MeshModel.class::cast).toList() : List.of();
+    }
+
+    /**
+     * Moves the start depth of a 3D model without changing how deep the model is.
+     */
+    private static void setStartDepth(Cuttable cuttable, double startDepth) {
+        if (cuttable instanceof MeshModel model) {
+            double depth = model.getDepth();
+            model.setStartDepth(startDepth);
+            model.setDepth(depth);
+        } else {
+            cuttable.setStartDepth(startDepth);
+        }
+    }
+
+    /**
+     * The alignment of the selected 3D models. The rows are only shown when every selected entity
+     * is a 3D model.
+     */
+    private VBox buildModelRows(Set<EntitySetting> common, List<Cuttable> cuttables, DoubleProperty labelWidth) {
+        VBox rows = new VBox(SPACING);
+        if (!common.contains(EntitySetting.ROTARY_AXIS)) {
+            return rows;
+        }
+
+        List<MeshModel> models = cuttables.stream().map(MeshModel.class::cast).toList();
+        rows.getChildren().addAll(
+                modelRotationRow(EntitySetting.MODEL_ROTATION_X, "X", MeshModel::getRotationX, MeshModel::setRotationX, models, labelWidth),
+                modelRotationRow(EntitySetting.MODEL_ROTATION_Y, "Y", MeshModel::getRotationY, MeshModel::setRotationY, models, labelWidth),
+                modelRotationRow(EntitySetting.MODEL_ROTATION_Z, "Z", MeshModel::getRotationZ, MeshModel::setRotationZ, models, labelWidth));
+        return rows;
+    }
+
+    private EntitySettingsRowGroup modelRotationRow(EntitySetting setting, String axisName,
+                                                    ToDoubleFunction<MeshModel> getter,
+                                                    EntitySettingsControlFactory.DoubleSetter<MeshModel> setter,
+                                                    List<MeshModel> models, DoubleProperty labelWidth) {
+        UnitTextField field = controls.doubleField(getter, setter, models, Unit.DEGREE);
+        EntitySettingsRow row = new EntitySettingsRow(labelWidth, setting.getLabel(), field);
+
+        Button quarterTurnButton = new Button("+" + (int) QUARTER_TURN + "°");
+        quarterTurnButton.getStyleClass().add("flip-button");
+        Tooltip tooltip = new Tooltip("Rotate the model " + (int) QUARTER_TURN + "° around the " + axisName + " axis");
+        tooltip.setShowDelay(Duration.millis(100));
+        quarterTurnButton.setTooltip(tooltip);
+        quarterTurnButton.setOnAction(_ -> turnQuarter(models, getter, setter, setting));
+        return new EntitySettingsRowGroup(quarterTurnButton, row);
+    }
+
+    private static void turnQuarter(List<MeshModel> models, ToDoubleFunction<MeshModel> getter,
+                                    EntitySettingsControlFactory.DoubleSetter<MeshModel> setter, EntitySetting setting) {
+        Map<MeshModel, Double> before = new HashMap<>();
+        models.forEach(model -> before.put(model, getter.applyAsDouble(model)));
+        UndoableAction action = new UndoableAction() {
+            @Override
+            public void redo() {
+                before.forEach((model, rotation) -> setter.set(model, (rotation + QUARTER_TURN) % 360));
+            }
+
+            @Override
+            public void undo() {
+                before.forEach(setter::set);
+            }
+
+            @Override
+            public String toString() {
+                return "Change " + setting.getLabel();
+            }
+        };
+        action.redo();
+        ControllerFactory.getController().getUndoManager().addAction(action);
     }
 
     private static boolean isRoughing(Cuttable cuttable) {
@@ -365,7 +541,7 @@ public class EntitySettingsPanel extends VBox {
             // right of both rows. The block takes the position of whichever key comes first.
             if (groupSize && (key == EntitySetting.WIDTH || key == EntitySetting.HEIGHT)) {
                 if (!sizeGroupAdded) {
-                    rows.getChildren().add(buildSizeGroup(target, labelWidth));
+                    rows.getChildren().add(buildSizeGroup(target, modelsWithDepth(cuttables), labelWidth));
                     sizeGroupAdded = true;
                 }
                 continue;
@@ -560,9 +736,9 @@ public class EntitySettingsPanel extends VBox {
         editGuard.run(() -> field.setValue(getter.applyAsDouble(entities.getFirst())));
     }
 
-    private EntitySettingsRowGroup buildSizeGroup(TransformTarget target, DoubleProperty labelWidth) {
+    private EntitySettingsRowGroup buildSizeGroup(TransformTarget target, List<MeshModel> models, DoubleProperty labelWidth) {
         List<Entity> entities = target.entities;
-        captureAspectRatios(entities);
+        captureAspectRatios(entities, models);
 
         UnitTextField widthField = controls.doubleField(
                 e -> e.getSize().getWidth(),
@@ -583,10 +759,26 @@ public class EntitySettingsPanel extends VBox {
 
         EntitySettingsRow widthRow = new EntitySettingsRow(labelWidth, EntitySetting.WIDTH.getLabel(), widthField);
         EntitySettingsRow heightRow = new EntitySettingsRow(labelWidth, EntitySetting.HEIGHT.getLabel(), heightField);
-        return new EntitySettingsRowGroup(createAspectRatioLock(entities), widthRow, heightRow);
+        if (models.isEmpty()) {
+            return new EntitySettingsRowGroup(createAspectRatioLock(entities, models), widthRow, heightRow);
+        }
+
+        Entity entity = entities.getFirst();
+        UnitTextField depthField = controls.doubleField(
+                MeshModel::getDepth,
+                (model, v) -> applyDepth(entity, model, v),
+                models, Unit.MM);
+        widthField.unitValueProperty().addListener((_, _, _) -> syncSibling(depthField, MeshModel::getDepth, models));
+        heightField.unitValueProperty().addListener((_, _, _) -> syncSibling(depthField, MeshModel::getDepth, models));
+        depthField.unitValueProperty().addListener((_, _, _) -> {
+            syncSibling(widthField, e -> e.getSize().getWidth(), entities);
+            syncSibling(heightField, e -> e.getSize().getHeight(), entities);
+        });
+        EntitySettingsRow depthRow = new EntitySettingsRow(labelWidth, "Depth", depthField);
+        return new EntitySettingsRowGroup(createAspectRatioLock(entities, models), widthRow, heightRow, depthRow);
     }
 
-    private ToggleButton createAspectRatioLock(List<Entity> entities) {
+    private ToggleButton createAspectRatioLock(List<Entity> entities, List<MeshModel> models) {
         ToggleButton toggle = new ToggleButton();
         toggle.getStyleClass().add("aspect-ratio-lock");
         toggle.setMaxHeight(Double.MAX_VALUE);
@@ -604,27 +796,37 @@ public class EntitySettingsPanel extends VBox {
         toggle.selectedProperty().addListener((_, _, isSelected) -> {
             aspectRatioLocked.set(isSelected);
             if (isSelected) {
-                captureAspectRatios(entities);
+                captureAspectRatios(entities, models);
             }
         });
         return toggle;
     }
 
-    private void captureAspectRatios(List<Entity> entities) {
+    private void captureAspectRatios(List<Entity> entities, List<MeshModel> models) {
         aspectRatios.clear();
+        aspectSizes.clear();
+        aspectDepths.clear();
         for (Entity entity : entities) {
             double width = entity.getSize().getWidth();
             if (width > 0) {
                 aspectRatios.put(entity, entity.getSize().getHeight() / width);
+                aspectSizes.put(entity, entity.getSize());
             }
         }
+        models.forEach(model -> aspectDepths.put(model, model.getDepth()));
+    }
+
+    private boolean isAspectRatioLocked(Entity entity) {
+        Double ratio = aspectRatios.get(entity);
+        return aspectRatioLocked.get() && ratio != null && ratio > 0;
     }
 
     private void applySize(Entity entity, double value, boolean isWidth) {
         Size size = entity.getSize();
-        Double ratio = aspectRatios.get(entity);
-        if (aspectRatioLocked.get() && ratio != null && ratio > 0) {
+        if (isAspectRatioLocked(entity)) {
+            double ratio = aspectRatios.get(entity);
             entity.setSize(isWidth ? new Size(value, value * ratio) : new Size(value / ratio, value));
+            lockedDepths(entity, value, isWidth).forEach(MeshModel::setDepth);
         } else if (isWidth) {
             entity.setSize(new Size(value, size.getHeight()));
         } else {
@@ -632,7 +834,33 @@ public class EntitySettingsPanel extends VBox {
         }
     }
 
-    private void syncSibling(UnitTextField sibling, ToDoubleFunction<Entity> getter, List<Entity> entities) {
+    /**
+     * The depths of the 3D models that go with a width or height of the selection while the aspect
+     * ratio is locked.
+     */
+    private Map<MeshModel, Double> lockedDepths(Entity entity, double value, boolean isWidth) {
+        Size size = aspectSizes.get(entity);
+        double scale = value / (isWidth ? size.getWidth() : size.getHeight());
+        Map<MeshModel, Double> depths = new HashMap<>();
+        aspectDepths.forEach((model, depth) -> depths.put(model, depth * scale));
+        return depths;
+    }
+
+    /**
+     * Sets the depth of a 3D model. While the aspect ratio is locked the width and height of a
+     * single selected model follow its depth. With several models selected they have depths of
+     * their own, which the size of the selection as a whole can not follow.
+     */
+    private void applyDepth(Entity entity, MeshModel model, double value) {
+        Double depth = aspectDepths.get(model);
+        if (isAspectRatioLocked(entity) && aspectDepths.size() == 1 && depth != null && depth > 0) {
+            Size size = aspectSizes.get(entity);
+            entity.setSize(new Size(size.getWidth() * value / depth, size.getHeight() * value / depth));
+        }
+        model.setDepth(value);
+    }
+
+    private <T> void syncSibling(UnitTextField sibling, ToDoubleFunction<T> getter, List<T> entities) {
         if (editGuard.isActive() || !aspectRatioLocked.get()) {
             return;
         }
@@ -663,8 +891,11 @@ public class EntitySettingsPanel extends VBox {
                     (entity, v) -> entity.setEntitySetting(EntitySetting.CORNER_RADIUS, v),
                     entities.stream().filter(e -> e instanceof Rectangle).toList(), Unit.MM);
             case CUT_TYPE -> cutTypeControl(entities);
+            case ROTARY_AXIS -> rotaryAxisControl(entities);
+            case ROTARY_STOCK_DIAMETER -> controls.doubleField(MeshModel::getStockDiameter, MeshModel::setStockDiameter,
+                    entities.stream().map(MeshModel.class::cast).toList(), Unit.MM);
             case START_DEPTH ->
-                    controls.doubleField(Cuttable::getStartDepth, Cuttable::setStartDepth, entities, Unit.MM);
+                    controls.doubleField(Cuttable::getStartDepth, EntitySettingsPanel::setStartDepth, entities, Unit.MM);
             case TARGET_DEPTH ->
                     controls.doubleField(Cuttable::getTargetDepth, Cuttable::setTargetDepth, entities, Unit.MM);
             case SPINDLE_SPEED ->
@@ -684,6 +915,10 @@ public class EntitySettingsPanel extends VBox {
                     EntitySettingIcons::plungeType, Cuttable::getPlungeType, Cuttable::setPlungeType, entities);
             case ROUGHING -> rebuildingSwitch(EntitySettingsPanel::isRoughing,
                     (entity, value) -> entity.setEntitySetting(EntitySetting.ROUGHING, value), entities);
+            case MESH_STRATEGY -> strategyControl(entities);
+            case ROTARY_INDEXED_SIDES -> controls.enumCombo(IndexedSides.values(), IndexedSides::getLabel, _ -> Optional.empty(),
+                    entity -> ((MeshModel) entity).getIndexedSides(),
+                    (entity, sides) -> ((MeshModel) entity).setIndexedSides(sides), entities);
             case FINISHING_PASS -> rebuildingSwitch(Cuttable::isFinishingPass, Cuttable::setFinishingPass, entities);
             case STOCK_TO_LEAVE ->
                     controls.doubleField(Cuttable::getStockToLeave, Cuttable::setStockToLeave, entities, Unit.MM);
@@ -730,6 +965,39 @@ public class EntitySettingsPanel extends VBox {
         SwitchButton control = controls.switchControl(getter, setter, entities);
         control.selectedProperty().addListener((_, _, _) -> Platform.runLater(this::rebuild));
         return leftAligned(control);
+    }
+
+    /**
+     * The strategy of 3D models, which decides whether the stock to leave and the indexed settings
+     * are shown, so the rows are rebuilt when it changes. The indexed strategies are only offered
+     * when every model is on a rotary axis.
+     */
+    private ComboBox<RotaryAxis> rotaryAxisControl(List<Cuttable> entities) {
+        ComboBox<RotaryAxis> combo = controls.enumCombo(RotaryAxis.values(), RotaryAxis::getLabel, _ -> Optional.empty(),
+                cuttable -> ((MeshModel) cuttable).getRotaryAxis(),
+                (cuttable, rotaryAxis) -> ((MeshModel) cuttable).setRotaryAxis(rotaryAxis), entities);
+        // The rotary axis decides which cut settings apply, so the rows are rebuilt when it changes
+        combo.valueProperty().addListener((_, oldAxis, newAxis) -> {
+            if (newAxis != null && newAxis != oldAxis) {
+                Platform.runLater(this::rebuild);
+            }
+        });
+        return combo;
+    }
+
+    private ComboBox<MeshStrategy> strategyControl(List<Cuttable> entities) {
+        MeshStrategy[] strategies = entities.stream().allMatch(EntitySettingsPanel::isRotaryModel)
+                ? MeshStrategy.values()
+                : new MeshStrategy[]{MeshStrategy.ROUGHING, MeshStrategy.FINISH};
+        ComboBox<MeshStrategy> combo = controls.enumCombo(strategies, MeshStrategy::getLabel, _ -> Optional.empty(),
+                entity -> ((MeshModel) entity).getStrategy(),
+                (entity, strategy) -> ((MeshModel) entity).setStrategy(strategy), entities);
+        combo.valueProperty().addListener((_, oldStrategy, newStrategy) -> {
+            if (newStrategy != null && newStrategy != oldStrategy) {
+                Platform.runLater(this::rebuild);
+            }
+        });
+        return combo;
     }
 
     private ComboBox<CutType> cutTypeControl(List<Cuttable> entities) {
@@ -789,11 +1057,17 @@ public class EntitySettingsPanel extends VBox {
                 Size after = target.getSize();
                 double original = before.get(target);
                 Double ratio = aspectRatios.get(target);
-                boolean locked = aspectRatioLocked.get() && ratio != null && ratio > 0;
+                boolean locked = isAspectRatioLocked(target);
                 Size originalSize = isWidth
                         ? new Size(original, locked ? original * ratio : after.getHeight())
                         : new Size(locked ? original / ratio : after.getWidth(), original);
-                return new ResizeAction(selected, Anchor.BOTTOM_LEFT, originalSize, after);
+                ResizeAction resize = new ResizeAction(selected, Anchor.BOTTOM_LEFT, originalSize, after);
+                if (!locked || aspectDepths.isEmpty()) {
+                    return resize;
+                }
+                double value = isWidth ? after.getWidth() : after.getHeight();
+                return new UndoActionList(List.of(resize,
+                        new DepthAction(lockedDepths(target, original, isWidth), lockedDepths(target, value, isWidth))));
             };
         }
     }

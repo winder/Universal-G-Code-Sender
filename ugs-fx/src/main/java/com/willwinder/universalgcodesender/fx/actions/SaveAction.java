@@ -88,12 +88,17 @@ public class SaveAction extends BaseAction {
             workspace.setFile(target);
         }
 
+        writeDesign(workspace);
+    }
+
+    /**
+     * Writes the design of the workspace to its file and marks it as saved. The G-code follows the
+     * design as it is edited, so saving only writes the design.
+     */
+    static void writeDesign(WorkspaceContext workspace) {
         try {
             Controller controller = ControllerFactory.getController();
-
-            // The G-code follows the design as it is edited, so saving only writes the design.
-            UgsDesignWriter designWriter = new UgsDesignWriter();
-            designWriter.write(workspace.getFile(), controller);
+            new UgsDesignWriter().write(workspace.getFile(), controller);
 
             BackendAPI backend = LookupService.lookup(BackendAPI.class);
             backend.getSettings().setLastWorkingDirectory(workspace.getFile().getParent());

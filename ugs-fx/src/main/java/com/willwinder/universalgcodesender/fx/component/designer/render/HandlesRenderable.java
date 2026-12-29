@@ -21,11 +21,15 @@ package com.willwinder.universalgcodesender.fx.component.designer.render;
 import com.willwinder.ugs.designer.constraint.ConstraintManager;
 import com.willwinder.ugs.designer.constraint.ConstraintPlacement;
 import com.willwinder.ugs.designer.constraint.DimensionLine;
+import com.willwinder.ugs.designer.entities.cuttable.MeshModel;
+import com.willwinder.ugs.designer.entities.selection.SelectionManager;
+import com.willwinder.ugs.designer.io.stl.StlMesh;
 import com.willwinder.ugs.designer.logic.Tool;
 import com.willwinder.universalgcodesender.fx.component.designer.editor.DesignEditor;
 import com.willwinder.universalgcodesender.fx.component.designer.editor.DimensionStyle;
 import com.willwinder.universalgcodesender.fx.component.designer.editor.EditorState;
 import com.willwinder.universalgcodesender.fx.component.designer.editor.HandleSet;
+import com.willwinder.universalgcodesender.fx.component.designer.editor.RotationRing;
 import com.willwinder.universalgcodesender.fx.component.designer.editor.VertexTool;
 import com.willwinder.universalgcodesender.fx.component.visualizer.scene.LineMeshBuilder;
 import com.willwinder.universalgcodesender.fx.component.visualizer.scene.MeshHandle;
@@ -34,6 +38,7 @@ import com.willwinder.universalgcodesender.fx.component.visualizer.scene.Rendera
 import com.willwinder.universalgcodesender.fx.component.visualizer.scene.SceneLayer;
 import com.willwinder.universalgcodesender.fx.component.visualizer.scene.SceneMeshes;
 import com.willwinder.universalgcodesender.fx.component.visualizer.scene.VertexLayout;
+import com.willwinder.universalgcodesender.fx.component.visualizer.scene.renderables.AxesRenderable;
 import com.willwinder.universalgcodesender.fx.helper.Colors;
 import com.willwinder.universalgcodesender.fx.settings.VisualizerSettings;
 import javafx.geometry.Point3D;
@@ -46,10 +51,11 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Draws what the editor tools need on top of the design: the selection frame, the resize and
- * rotate handles, the vertex handles, the rubber band and the creation preview. Everything is
+ * rotate handles, the rings that align a 3D model, the vertex handles, the rubber band and the creation preview. Everything is
  * sized in pixels and rebuilt every frame, batched into one line mesh and one triangle mesh per
  * colour so a frame costs a handful of uploads regardless of how many handles there are.
  */
@@ -65,6 +71,9 @@ public final class HandlesRenderable implements Renderable {
     private static final double HOVER_TINT = 0.25;
     private static final double HOVER_BRIGHTNESS = 1.15;
     private static final double SNAP_MARKER_PX = 7;
+    private static final float RING_WIDTH_PX = 2;
+    private static final float HIGHLIGHTED_RING_WIDTH_PX = 4;
+    private static final double RING_BEHIND_OPACITY = 0.25;
 
     private final DesignEditor editor;
     private final Map<Color, List<Float>> trianglesByColor = new LinkedHashMap<>();
@@ -91,6 +100,8 @@ public final class HandlesRenderable implements Renderable {
         LineMeshBuilder curveHandleLines = new LineMeshBuilder(8);
         LineMeshBuilder vertexOutlines = new LineMeshBuilder(64);
         LineMeshBuilder dimensionLines = new LineMeshBuilder(32);
+        LineMeshBuilder ringLines = new LineMeshBuilder(300);
+        LineMeshBuilder highlightedRingLines = new LineMeshBuilder(100);
 
         editor.controller().ifPresent(controller -> {
             ConstraintManager constraintManager = controller.getModel().getConstraintManager();
@@ -101,12 +112,17 @@ public final class HandlesRenderable implements Renderable {
                 addDimension(dimensionLines, context, state.previewDimension(), DimensionStyle.color(true));
             }
             if (editor.currentToolType() == Tool.SELECT || editor.currentToolType() == Tool.VERTEX) {
-                addFrame(frameLines, HandleSet.frame(controller.getSelectionManager()));
+                SelectionManager selection = controller.getSelectionManager();
+                List<Point2D> frame = HandleSet.frame(selection);
+                addFrame(frameLines, frame);
+                modelOf(selection).ifPresent(model -> addDepthBox(frameLines, frame, model));
             }
         });
         for (HandleSet.Handle handle : editor.handles()) {
             addHandle(frameLines, handle, handle.isSameHandle(state.hoveredHandle()));
         }
+        editor.modelRotation().ifPresent(control -> control.rings()
+                .forEach(ring -> addRing(control.isHighlighted(ring) ? highlightedRingLines : ringLines, context, ring)));
         addVertices(state, context, curveHandleLines, vertexOutlines);
         addSnapMarkers(state, context, vertexOutlines);
         if (state.rubberBand() != null) {
@@ -118,6 +134,9 @@ public final class HandlesRenderable implements Renderable {
         // Lines to the curve handles go below the vertices so they do not cross their fill.
         drawLines(context, meshes, curveHandleLines, 1);
         drawLines(context, meshes, dimensionLines, 1);
+        // Below the handles, which are the ones grabbed where they overlap
+        drawLines(context, meshes, ringLines, RING_WIDTH_PX);
+        drawLines(context, meshes, highlightedRingLines, HIGHLIGHTED_RING_WIDTH_PX);
         for (Map.Entry<Color, List<Float>> batch : trianglesByColor.entrySet()) {
             MeshHandle mesh = context.upload(toArray(batch.getValue()), VertexLayout.MESH);
             meshes.add(mesh);
@@ -169,6 +188,50 @@ public final class HandlesRenderable implements Renderable {
             Point2D a = corners.get(i);
             Point2D b = corners.get((i + 1) % corners.size());
             builder.add(a.getX(), a.getY(), 0, b.getX(), b.getY(), 0, FRAME_COLOR);
+        }
+    }
+
+    /**
+     * The single selected 3D model whose depth is drawn as a box.
+     */
+    private static Optional<MeshModel> modelOf(SelectionManager selection) {
+        if (selection.getChildren().size() == 1 && selection.getChildren().getFirst() instanceof MeshModel model) {
+            return Optional.of(model);
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Extends the frame into a box reaching from the top to the bottom of the model as it is
+     * drawn, below the design for a model carved from above, around the axis for a rotary one.
+     */
+    private static void addDepthBox(LineMeshBuilder builder, List<Point2D> corners, MeshModel model) {
+        StlMesh placed = model.getPlacedMesh();
+        double top = placed.getMaxZ();
+        double bottom = placed.getMinZ();
+        for (int i = 0; i < corners.size(); i++) {
+            Point2D a = corners.get(i);
+            Point2D b = corners.get((i + 1) % corners.size());
+            builder.add(a.getX(), a.getY(), top, b.getX(), b.getY(), top, FRAME_COLOR);
+            builder.add(a.getX(), a.getY(), bottom, b.getX(), b.getY(), bottom, FRAME_COLOR);
+            builder.add(a.getX(), a.getY(), top, a.getX(), a.getY(), bottom, FRAME_COLOR);
+        }
+    }
+
+    /**
+     * Draws a ring in the colour of the axis it turns the model around, faded where it passes
+     * behind the model.
+     */
+    private static void addRing(LineMeshBuilder builder, RenderContext context, RotationRing ring) {
+        Color color = switch (ring.axis()) {
+            case X -> AxesRenderable.X_COLOR;
+            case Y -> AxesRenderable.Y_COLOR;
+            default -> AxesRenderable.Z_COLOR;
+        };
+        Color behindColor = color.deriveColor(0, 1, 1, RING_BEHIND_OPACITY);
+        for (RotationRing.Segment segment : ring.segments(context.camera())) {
+            builder.add(segment.from().getX(), segment.from().getY(), segment.from().getZ(),
+                    segment.to().getX(), segment.to().getY(), segment.to().getZ(), segment.behind() ? behindColor : color);
         }
     }
 

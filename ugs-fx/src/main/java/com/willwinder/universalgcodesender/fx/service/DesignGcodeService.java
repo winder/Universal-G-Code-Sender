@@ -57,7 +57,7 @@ public final class DesignGcodeService {
     private static final Set<EventType> DESIGN_CHANGE_EVENTS = EnumSet.of(
             EventType.MOVED, EventType.RESIZED, EventType.ROTATED, EventType.PATH_CHANGED,
             EventType.CHILD_ADDED, EventType.CHILDREN_ADDED, EventType.CHILD_REMOVED,
-            EventType.CHILDREN_REMOVED, EventType.SETTINGS_CHANGED);
+            EventType.CHILDREN_REMOVED, EventType.SETTINGS_CHANGED, EventType.HIDDEN);
 
     private final Controller controller;
     private final BackendAPI backend;

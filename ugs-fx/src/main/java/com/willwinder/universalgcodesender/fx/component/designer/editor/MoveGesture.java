@@ -74,8 +74,12 @@ final class MoveGesture implements Gesture {
     /**
      * A click on a single selected entity selects the next entity under the cursor instead, so a
      * shape hidden behind or around the one that got picked can be reached by clicking again.
+     * A 3D model first shows the rings for rotating it, and is passed by on the click after that.
      */
-    private void cycleSelection(Point2D design) {
+    private void clickSelected(Point2D design) {
+        if (context.toggleModelRings()) {
+            return;
+        }
         SelectionManager selection = context.selection();
         if (selection.getChildren().size() != 1) {
             return;
@@ -101,7 +105,7 @@ final class MoveGesture implements Gesture {
             List<Entity> entities = new ArrayList<>(selection.getSelection());
             context.undoManager().addAction(new MoveAction(entities, total));
         } else {
-            cycleSelection(design);
+            clickSelected(design);
         }
         startPosition = null;
         context.state().setReadout(null, null);

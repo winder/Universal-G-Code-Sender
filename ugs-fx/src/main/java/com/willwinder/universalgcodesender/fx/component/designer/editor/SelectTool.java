@@ -36,6 +36,9 @@ import java.util.Optional;
  * text entity opens the text editor, and on a path switches to the vertex tool to edit its nodes. With Shift held the press adds to or removes from the
  * selection instead of moving it, so already selected entities can be deselected one by one.
  * <p>
+ * A click on a 3D model that is already selected shows the rings for rotating it, see
+ * {@link ModelRotationControl}.
+ * <p>
  * A press on the dimension of a constraint selects it and drags it, and a double click on it
  * edits its distance.
  */

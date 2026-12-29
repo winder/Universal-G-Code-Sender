@@ -31,6 +31,7 @@ import com.willwinder.ugs.designer.io.ugsd.v1.EntityEllipseV1;
 import com.willwinder.ugs.designer.io.ugsd.v1.EntityGroupV1;
 import com.willwinder.ugs.designer.io.ugsd.v1.EntityPathV1;
 import com.willwinder.ugs.designer.io.ugsd.v1.EntityPointV1;
+import com.willwinder.ugs.designer.io.ugsd.v1.EntityMeshV1;
 import com.willwinder.ugs.designer.io.ugsd.v1.EntityRasterV1;
 import com.willwinder.ugs.designer.io.ugsd.v1.EntityRectangleV1;
 import com.willwinder.ugs.designer.io.ugsd.v1.EntityTextV1;
@@ -106,6 +107,7 @@ public class UgsDesignReader implements DesignReader {
         entityAdapterFactory.registerSubtype(EntityTextV1.class, EntityTypeV1.TEXT.name());
         entityAdapterFactory.registerSubtype(EntityPointV1.class, EntityTypeV1.POINT.name());
         entityAdapterFactory.registerSubtype(EntityRasterV1.class, EntityTypeV1.RASTER.name());
+        entityAdapterFactory.registerSubtype(EntityMeshV1.class, EntityTypeV1.MESH.name());
 
         return new GsonBuilder()
                 .registerTypeAdapterFactory(entityAdapterFactory)

@@ -37,6 +37,8 @@ public class Settings {
     private double toolStepOver = 0.3;
     private double vBitAngle = 60;
     private double depthPerPass = 1;
+    private double toolReach = ToolDefinition.UNKNOWN_TOOL_REACH;
+    private double toolTaperAngle = 0;
     private double laserDiameter = 0.2;
     private boolean stopLaserOnRapids = false;
     private int maxSpindleSpeed = 255;
@@ -371,12 +373,46 @@ public class Settings {
         notifyListeners();
     }
 
+    /**
+     * Returns how far in millimeters the tool sticks out below its holder, which is how deep it can
+     * cut before the holder would hit the stock. {@link ToolDefinition#UNKNOWN_TOOL_REACH} means it
+     * is not known.
+     */
+    public double getToolReach() {
+        return toolReach;
+    }
+
+    public void setToolReach(double toolReach) {
+        this.toolReach = Math.max(ToolDefinition.UNKNOWN_TOOL_REACH, toolReach);
+        notifyListeners();
+    }
+
+    public boolean hasToolReach() {
+        return toolReach > ToolDefinition.UNKNOWN_TOOL_REACH;
+    }
+
+    /**
+     * Returns the angle in degrees between the axis of a tapered ball nose tool and each of its
+     * sides, which is how much wider than its tip the tool gets further up. Zero means the tool is
+     * straight.
+     */
+    public double getToolTaperAngle() {
+        return toolTaperAngle;
+    }
+
+    public void setToolTaperAngle(double toolTaperAngle) {
+        this.toolTaperAngle = Math.clamp(toolTaperAngle, 0, ToolDefinition.MAX_TAPER_ANGLE);
+        notifyListeners();
+    }
+
     public void applySettings(Settings settings) {
         if (settings == null) {
             return;
         }
 
         setDepthPerPass(settings.getDepthPerPass());
+        setToolReach(settings.getToolReach());
+        setToolTaperAngle(settings.getToolTaperAngle());
         setFeedSpeed(settings.getFeedSpeed());
         setPlungeSpeed(settings.getPlungeSpeed());
         setToolDiameter(settings.getToolDiameter());

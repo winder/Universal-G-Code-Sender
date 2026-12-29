@@ -9,6 +9,7 @@ import com.willwinder.ugs.designer.entities.cuttable.Cuttable;
 import com.willwinder.ugs.designer.entities.cuttable.Ellipse;
 import com.willwinder.ugs.designer.entities.cuttable.Path;
 import com.willwinder.ugs.designer.entities.cuttable.Point;
+import com.willwinder.ugs.designer.entities.cuttable.MeshModel;
 import com.willwinder.ugs.designer.entities.cuttable.Raster;
 import com.willwinder.ugs.designer.entities.cuttable.Rectangle;
 import com.willwinder.ugs.designer.entities.cuttable.Text;
@@ -26,6 +27,7 @@ import com.willwinder.ugs.designer.io.ugsd.v1.EntityPathSegmentV1;
 import com.willwinder.ugs.designer.io.ugsd.v1.EntityPathTypeV1;
 import com.willwinder.ugs.designer.io.ugsd.v1.EntityPathV1;
 import com.willwinder.ugs.designer.io.ugsd.v1.EntityPointV1;
+import com.willwinder.ugs.designer.io.ugsd.v1.EntityMeshV1;
 import com.willwinder.ugs.designer.io.ugsd.v1.EntityRasterV1;
 import com.willwinder.ugs.designer.io.ugsd.v1.EntityRectangleV1;
 import com.willwinder.ugs.designer.io.ugsd.v1.EntityTextV1;
@@ -123,6 +125,7 @@ public class UgsDesignWriter implements DesignWriter {
             case Path _ -> result = parsePath(entity);
             case Point _ -> result = parsePoint(entity);
             case Text text -> result = parseText(text);
+            case MeshModel meshModel -> result = parseMeshModel(meshModel);
             case Raster raster -> result = parseRaster(raster);
             case null, default -> {
                 return null;
@@ -161,6 +164,19 @@ public class UgsDesignWriter implements DesignWriter {
             cuttableEntity.setTabCount(cuttable.getTabCount());
         }
         return result;
+    }
+
+    private EntityV1 parseMeshModel(MeshModel meshModel) {
+        EntityMeshV1 entity = new EntityMeshV1();
+        entity.setTransform(meshModel.getTransform());
+        entity.setMesh(meshModel.getMesh().toBinaryStl());
+        entity.setRotation(meshModel.getRotationX(), meshModel.getRotationY(), meshModel.getRotationZ());
+        entity.setRotaryAxis(meshModel.getRotaryAxis());
+        entity.setStockDiameter(meshModel.getStockDiameter());
+        entity.setRoughing(meshModel.isRoughing());
+        entity.setStrategy(meshModel.getStrategy());
+        entity.setIndexedSides(meshModel.getIndexedSides());
+        return entity;
     }
 
     private EntityV1 parseRaster(Raster raster) {

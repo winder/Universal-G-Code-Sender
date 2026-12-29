@@ -420,8 +420,14 @@
     -fx-background-color: rgb(189, 205, 214);
 }
 
-/* A line of text that points out a problem, like objects that do not fit when nesting. */
-.warning-label .label {
-    -fx-text-fill: rgb(255, 151, 11);
+/* A box with a message to take note of, like objects that do not fit when nesting. */
+.info-box {
+    -fx-background-color: #4F9EB0;
+    -fx-background-radius: 6;
+    -fx-padding: 10;
+}
+
+.info-box .label {
+    -fx-text-fill: white;
     -fx-font-weight: bold;
 }

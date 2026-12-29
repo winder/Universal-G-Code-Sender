@@ -132,6 +132,56 @@ public class ToolDefinitionTest {
     }
 
     @Test
+    public void applyToSettingsCopiesToolReach() {
+        ToolDefinition quarter = quarterInchUpcut();
+        quarter.setToolReach(22);
+
+        Settings applied = new ToolDefinition(quarter).applyToSettings(new Settings());
+
+        assertEquals(22, applied.getToolReach(), 1e-9);
+        assertTrue(applied.hasToolReach());
+    }
+
+    @Test
+    public void applyToSettingsCopiesTaperAngle() {
+        ToolDefinition tapered = quarterInchUpcut();
+        tapered.setShape(EndmillShape.BALL);
+        tapered.setTaperAngleDegrees(4.7);
+
+        Settings applied = new ToolDefinition(tapered).applyToSettings(new Settings());
+
+        assertEquals(4.7, applied.getToolTaperAngle(), 1e-9);
+    }
+
+    @Test
+    public void matchesValuesDetectsTaperAngleDivergence() {
+        ToolDefinition a = quarterInchUpcut();
+        ToolDefinition b = new ToolDefinition(a);
+        b.setTaperAngleDegrees(4.7);
+
+        assertFalse(a.matchesValues(b));
+    }
+
+    @Test
+    public void applyToSettingsClearsTheReachOfThePreviousTool() {
+        Settings base = new Settings();
+        base.setToolReach(22);
+
+        Settings applied = quarterInchUpcut().applyToSettings(base);
+
+        assertFalse(applied.hasToolReach());
+    }
+
+    @Test
+    public void matchesValuesDetectsToolReachDivergence() {
+        ToolDefinition a = quarterInchUpcut();
+        ToolDefinition b = new ToolDefinition(a);
+        b.setToolReach(22);
+
+        assertFalse(a.matchesValues(b));
+    }
+
+    @Test
     public void matchesValuesIgnoresBuiltInFlag() {
         ToolDefinition a = quarterInchUpcut();
         ToolDefinition b = new ToolDefinition(a);

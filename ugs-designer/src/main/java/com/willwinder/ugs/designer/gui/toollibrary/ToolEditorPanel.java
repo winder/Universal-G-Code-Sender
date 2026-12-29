@@ -20,6 +20,7 @@ package com.willwinder.ugs.designer.gui.toollibrary;
 
 import com.willwinder.ugs.designer.model.toollibrary.EndmillShape;
 import com.willwinder.ugs.designer.model.toollibrary.ToolDefinition;
+import com.willwinder.universalgcodesender.i18n.Localization;
 import com.willwinder.universalgcodesender.model.Unit;
 import com.willwinder.universalgcodesender.model.UnitUtils;
 import com.willwinder.universalgcodesender.uielements.TextFieldWithUnit;
@@ -49,7 +50,7 @@ import java.util.function.Consumer;
  * Units:
  *   - Diameter is displayed in the tool's native unit (mm or inch). Toggling the unit selector
  *     converts the numeric value.
- *   - Feed / plunge / depth are displayed in the Settings preferred units and the label shows
+ *   - Feed / plunge / depth / reach are displayed in the Settings preferred units and the label shows
  *     the unit abbreviation.
  */
 public class ToolEditorPanel extends JPanel {
@@ -71,6 +72,7 @@ public class ToolEditorPanel extends JPanel {
     private TextFieldWithUnit feedField;
     private TextFieldWithUnit plungeField;
     private TextFieldWithUnit depthField;
+    private TextFieldWithUnit reachField;
     private TextFieldWithUnit stepOverField;
     private TextFieldWithUnit spindleSpeedField;
     private JComboBox<String> spindleDirectionCombo;
@@ -78,7 +80,7 @@ public class ToolEditorPanel extends JPanel {
 
     private ToolDefinition current;
     private boolean suppressEvents;
-    private Consumer<ToolDefinition> changeListener = t -> {};
+    private Consumer<ToolDefinition> changeListener = _ -> {};
 
     public ToolEditorPanel(UnitUtils.Units preferredUnits) {
         this.preferredUnits = preferredUnits == null ? UnitUtils.Units.MM : preferredUnits;
@@ -88,13 +90,13 @@ public class ToolEditorPanel extends JPanel {
     }
 
     public void setChangeListener(Consumer<ToolDefinition> listener) {
-        this.changeListener = listener == null ? t -> {} : listener;
+        this.changeListener = listener == null ? ß_ -> {} : listener;
     }
 
     private void initComponents() {
         setLayout(new MigLayout("fillx, wrap 2", "[pref!][grow,fill,120:250]"));
 
-        add(new JLabel("Name"));
+        add(new JLabel(Localization.getString("designer.tool-editor.name")));
         nameField = new JTextField();
         nameField.addActionListener(e -> { if (!suppressEvents) fireChange(); });
         nameField.addFocusListener(new FocusAdapter() {
@@ -105,15 +107,15 @@ public class ToolEditorPanel extends JPanel {
         });
         add(nameField, "growx");
 
-        add(new JLabel("Tool number"));
+        add(new JLabel(Localization.getString("designer.tool-editor.tool-number")));
         toolNumberSpinner = new JSpinner(new SpinnerNumberModel(
                 ToolDefinition.UNASSIGNED_TOOL_NUMBER, ToolDefinition.UNASSIGNED_TOOL_NUMBER, MAX_TOOL_NUMBER, 1));
-        toolNumberSpinner.setToolTipText("The tool slot used in a tool change, for example \"M6 T2\". 0 means none.");
+        toolNumberSpinner.setToolTipText(Localization.getString("designer.tool-editor.tool-number.tooltip"));
         toolNumberSpinner.setEditor(commitAsYouTypeEditor(toolNumberSpinner));
         toolNumberSpinner.addChangeListener(e -> { if (!suppressEvents) fireChange(); });
         add(toolNumberSpinner, "growx");
 
-        add(new JLabel("Shape"));
+        add(new JLabel(Localization.getString("designer.tool-editor.shape")));
         shapeCombo = new EndmillShapeCombo();
         shapeCombo.addItemListener(e -> {
             if (suppressEvents) return;
@@ -122,7 +124,7 @@ public class ToolEditorPanel extends JPanel {
         });
         add(shapeCombo, "growx");
 
-        angleLabel = new JLabel("V angle");
+        angleLabel = new JLabel(Localization.getString("designer.tool-editor.v-bit-angle"));
         add(angleLabel);
         angleField = new TextFieldWithUnit(Unit.DEGREE, 1, 60);
         angleField.addPropertyChangeListener("value", e -> { if (!suppressEvents) fireChange(); });
@@ -130,7 +132,7 @@ public class ToolEditorPanel extends JPanel {
 
         add(new JSeparator(SwingConstants.HORIZONTAL), "spanx 2, growx, hmin 2");
 
-        diameterLabel = new JLabel("Diameter");
+        diameterLabel = new JLabel(Localization.getString("designer.tool-editor.diameter"));
         add(diameterLabel);
         JPanel diameterPanel = new JPanel(new MigLayout("insets 0, fillx", "[grow][]"));
         diameterSlot = new JPanel(new MigLayout("insets 0, fill"));
@@ -152,34 +154,40 @@ public class ToolEditorPanel extends JPanel {
 
         add(new JSeparator(SwingConstants.HORIZONTAL), "spanx 2, growx, hmin 2");
 
-        add(new JLabel("Feed speed"));
+        add(new JLabel(Localization.getString("designer.tool-editor.feed-speed")));
         feedField = new TextFieldWithUnit(feedUnit, 0, 0);
         feedField.addPropertyChangeListener("value", e -> { if (!suppressEvents) fireChange(); });
         add(feedField, "growx");
 
-        add(new JLabel("Plunge speed"));
+        add(new JLabel(Localization.getString("designer.tool-editor.plunge-speed")));
         plungeField = new TextFieldWithUnit(feedUnit, 0, 0);
         plungeField.addPropertyChangeListener("value", e -> { if (!suppressEvents) fireChange(); });
         add(plungeField, "growx");
 
-        add(new JLabel("Depth per pass"));
+        add(new JLabel(Localization.getString("designer.tool-editor.depth-per-pass")));
         depthField = new TextFieldWithUnit(depthUnit, 3, 0);
         depthField.addPropertyChangeListener("value", e -> { if (!suppressEvents) fireChange(); });
         add(depthField, "growx");
 
-        add(new JLabel("Step over"));
+        add(new JLabel(Localization.getString("designer.tool-editor.tool-reach")));
+        reachField = new TextFieldWithUnit(depthUnit, 3, 0);
+        reachField.setToolTipText(Localization.getString("designer.tool-editor.tool-reach.tooltip"));
+        reachField.addPropertyChangeListener("value", e -> { if (!suppressEvents) fireChange(); });
+        add(reachField, "growx");
+
+        add(new JLabel(Localization.getString("designer.tool-editor.step-over")));
         stepOverField = new TextFieldWithUnit(Unit.PERCENT, 1, 0);
         stepOverField.addPropertyChangeListener("value", e -> { if (!suppressEvents) fireChange(); });
         add(stepOverField, "growx");
 
         add(new JSeparator(SwingConstants.HORIZONTAL), "spanx 2, growx, hmin 2");
 
-        add(new JLabel("Max spindle speed"));
+        add(new JLabel(Localization.getString("designer.tool-editor.max-spindle-speed")));
         spindleSpeedField = new TextFieldWithUnit(Unit.REVOLUTIONS_PER_MINUTE, 0, 0);
         spindleSpeedField.addPropertyChangeListener("value", e -> { if (!suppressEvents) fireChange(); });
         add(spindleSpeedField, "growx");
 
-        add(new JLabel("Spindle command"));
+        add(new JLabel(Localization.getString("designer.tool-editor.spindle-command")));
         spindleDirectionCombo = new JComboBox<>(new DefaultComboBoxModel<>(new String[]{"M3", "M4", "M5"}));
         spindleDirectionCombo.addItemListener(e -> { if (!suppressEvents) fireChange(); });
         add(spindleDirectionCombo, "growx");
@@ -235,6 +243,7 @@ public class ToolEditorPanel extends JPanel {
             bindValue(feedField, convertFeedFromMmPerMin(tool.getFeedSpeed()));
             bindValue(plungeField, convertFeedFromMmPerMin(tool.getPlungeSpeed()));
             bindValue(depthField, convertDepthFromMm(tool.getDepthPerPass()));
+            bindValue(reachField, convertDepthFromMm(tool.getToolReach()));
             bindValue(stepOverField, tool.getStepOverPercent());
             bindValue(spindleSpeedField, tool.getMaxSpindleSpeed());
             spindleDirectionCombo.setSelectedItem(tool.getSpindleDirection());
@@ -255,6 +264,7 @@ public class ToolEditorPanel extends JPanel {
         feedField.setEnabled(enabled);
         plungeField.setEnabled(enabled);
         depthField.setEnabled(enabled);
+        reachField.setEnabled(enabled);
         stepOverField.setEnabled(enabled);
         spindleSpeedField.setEnabled(enabled);
         spindleDirectionCombo.setEnabled(enabled);
@@ -345,6 +355,7 @@ public class ToolEditorPanel extends JPanel {
         edited.setFeedSpeed(convertFeedToMmPerMin(feedField.getDoubleValue()));
         edited.setPlungeSpeed(convertFeedToMmPerMin(plungeField.getDoubleValue()));
         edited.setDepthPerPass(convertDepthToMm(depthField.getDoubleValue()));
+        edited.setToolReach(convertDepthToMm(reachField.getDoubleValue()));
         edited.setStepOverPercent(clampFraction(stepOverField.getDoubleValue()));
         edited.setMaxSpindleSpeed((int) Math.round(spindleSpeedField.getDoubleValue()));
         edited.setSpindleDirection((String) spindleDirectionCombo.getSelectedItem());
@@ -369,11 +380,11 @@ public class ToolEditorPanel extends JPanel {
         if (current != null && current.getShape() == EndmillShape.V_BIT) {
             double angle = angleField.getDoubleValue();
             if (angle < 1 || angle > 179) {
-                error = "V-bit angle must be between 1° and 179°.";
+                error = Localization.getString("designer.tool-editor.error.v-bit-angle");
             }
         }
         if (current != null && current.getDiameter() <= 0) {
-            error = "Diameter must be greater than zero.";
+            error = Localization.getString("designer.tool-editor.error.diameter");
         }
         errorLabel.setText(error.isEmpty() ? " " : error);
     }

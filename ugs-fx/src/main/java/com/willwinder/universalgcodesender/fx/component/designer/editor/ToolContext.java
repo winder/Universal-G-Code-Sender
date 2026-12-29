@@ -22,6 +22,8 @@ import com.willwinder.ugs.designer.actions.UndoManager;
 import com.willwinder.ugs.designer.constraint.Constraint;
 import com.willwinder.ugs.designer.constraint.ConstraintManager;
 import com.willwinder.ugs.designer.constraint.DistanceConstraint;
+import com.willwinder.ugs.designer.entities.Entity;
+import com.willwinder.ugs.designer.entities.cuttable.MeshModel;
 import com.willwinder.ugs.designer.entities.cuttable.Text;
 import com.willwinder.ugs.designer.entities.selection.SelectionManager;
 import com.willwinder.ugs.designer.logic.Controller;
@@ -30,6 +32,7 @@ import com.willwinder.universalgcodesender.fx.component.visualizer.scene.Camera;
 import javafx.geometry.Point3D;
 
 import java.awt.geom.Point2D;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -81,6 +84,28 @@ public record ToolContext(Controller controller, Camera camera, HitTester hitTes
     public Optional<Constraint> constraintAt(Point2D design) {
         return hitTester.constraintAt(design, constraint -> state.isHighlighted(constraint, constraintManager()), pickTolerance(design),
                 worldUnitsPerPixelAt(design));
+    }
+
+    /**
+     * The 3D model that is selected, when it is the only thing selected.
+     */
+    public Optional<MeshModel> selectedModel() {
+        List<Entity> selected = selection().getSelection();
+        return selected.size() == 1 && selected.getFirst() instanceof MeshModel model
+                ? Optional.of(model)
+                : Optional.empty();
+    }
+
+    /**
+     * Shows the rings for rotating the selected 3D model after it was clicked again, or hides
+     * them if they are already shown.
+     *
+     * @return true if the rings are now shown
+     */
+    public boolean toggleModelRings() {
+        MeshModel model = selectedModel().filter(selected -> selected != state.ringedModel()).orElse(null);
+        state.setRingedModel(model);
+        return model != null;
     }
 
     public void selectTool(Tool tool) {

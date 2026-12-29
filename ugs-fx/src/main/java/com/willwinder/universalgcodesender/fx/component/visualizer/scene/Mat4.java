@@ -124,6 +124,17 @@ public final class Mat4 {
         return m;
     }
 
+    public static float[] rotationY(double radians) {
+        float cos = (float) Math.cos(radians);
+        float sin = (float) Math.sin(radians);
+        float[] m = identity();
+        m[0] = cos;
+        m[2] = -sin;
+        m[8] = sin;
+        m[10] = cos;
+        return m;
+    }
+
     public static float[] rotationZ(double radians) {
         float cos = (float) Math.cos(radians);
         float sin = (float) Math.sin(radians);

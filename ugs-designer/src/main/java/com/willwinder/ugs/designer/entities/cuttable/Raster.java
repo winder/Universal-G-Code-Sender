@@ -114,6 +114,19 @@ public class Raster extends AbstractCuttable {
         this.relativeShape = new Rectangle2D.Double(0, 0, w, h);
     }
 
+    /**
+     * Swaps the image for another one, which may have a different resolution. The caller is
+     * responsible for adjusting the transform if the entity should keep its size.
+     *
+     * @param image the new image
+     */
+    protected void replaceImage(BufferedImage image) {
+        setImage(image);
+        rawDepth = null;
+        depthMap = null;
+        invalidateProcessedCache();
+    }
+
     @Override
     public void render(Graphics2D graphics, Drawing drawing) {
         if (isHidden()) {

@@ -22,6 +22,7 @@ import com.willwinder.ugs.designer.model.toollibrary.EndmillShape;
 import com.willwinder.ugs.designer.model.toollibrary.ToolDefinition;
 import com.willwinder.universalgcodesender.fx.component.SettingsRow;
 import com.willwinder.universalgcodesender.fx.control.UnitTextField;
+import com.willwinder.universalgcodesender.i18n.Localization;
 import com.willwinder.universalgcodesender.model.Unit;
 import com.willwinder.universalgcodesender.model.UnitUtils;
 import com.willwinder.universalgcodesender.model.UnitValue;
@@ -60,11 +61,14 @@ public class ToolEditorPane extends VBox {
     private final EndmillShapeComboBox shapeCombo = new EndmillShapeComboBox();
     private final UnitTextField angleField;
     private final SettingsRow angleRow;
+    private final UnitTextField taperField;
+    private final SettingsRow taperRow;
     private final UnitTextField diameterField;
     private final ComboBox<UnitUtils.Units> diameterUnitCombo;
     private final UnitTextField feedField;
     private final UnitTextField plungeField;
     private final UnitTextField depthField;
+    private final UnitTextField reachField;
     private final UnitTextField stepOverField;
     private final UnitTextField spindleSpeedField;
     private final ComboBox<String> spindleDirectionCombo;
@@ -106,7 +110,7 @@ public class ToolEditorPane extends VBox {
         });
         toolNumberSpinner.setEditable(true);
         toolNumberSpinner.setMaxWidth(Double.MAX_VALUE);
-        toolNumberSpinner.setTooltip(new Tooltip("The tool slot used in a tool change, for example \"M6 T2\". 0 means none."));
+        toolNumberSpinner.setTooltip(new Tooltip(Localization.getString("designer.tool-editor.tool-number.tooltip")));
         toolNumberSpinner.valueProperty().addListener((observable, was, value) -> fireChange());
         toolNumberSpinner.getEditor().setOnAction(event -> commitSpinner());
         toolNumberSpinner.getEditor().focusedProperty().addListener((observable, was, focused) -> {
@@ -121,7 +125,9 @@ public class ToolEditorPane extends VBox {
         });
 
         angleField = field(Unit.DEGREE);
-        angleRow = new SettingsRow("V-bit angle", angleField);
+        angleRow = new SettingsRow(Localization.getString("designer.tool-editor.v-bit-angle"), angleField);
+        taperField = field(Unit.DEGREE);
+        taperRow = new SettingsRow(Localization.getString("designer.tool-editor.taper-angle"), Localization.getString("designer.tool-editor.taper-angle.tooltip"), taperField);
 
         diameterField = field(Unit.MM);
         diameterUnitCombo = new ComboBox<>(FXCollections.observableArrayList(UnitUtils.Units.MM, UnitUtils.Units.INCH));
@@ -145,6 +151,7 @@ public class ToolEditorPane extends VBox {
         feedField = field(feedUnit);
         plungeField = field(feedUnit);
         depthField = field(depthUnit);
+        reachField = field(depthUnit);
         stepOverField = field(Unit.PERCENT);
         spindleSpeedField = field(Unit.REVOLUTIONS_PER_MINUTE);
         spindleDirectionCombo = new ComboBox<>(FXCollections.observableArrayList("M3", "M4", "M5"));
@@ -155,24 +162,26 @@ public class ToolEditorPane extends VBox {
         errorLabel.setStyle("-fx-text-fill: #b00020;");
         errorLabel.setWrapText(true);
 
-        editable = List.of(nameField, toolNumberSpinner, shapeCombo, angleField, diameterField, diameterUnitCombo,
-                feedField, plungeField, depthField, stepOverField, spindleSpeedField, spindleDirectionCombo);
+        editable = List.of(nameField, toolNumberSpinner, shapeCombo, angleField, taperField, diameterField, diameterUnitCombo,
+                feedField, plungeField, depthField, reachField, stepOverField, spindleSpeedField, spindleDirectionCombo);
 
         getChildren().addAll(
-                new SettingsRow("Name", nameField),
-                new SettingsRow("Tool number", toolNumberSpinner),
-                new SettingsRow("Shape", shapeCombo),
+                new SettingsRow(Localization.getString("designer.tool-editor.name"), nameField),
+                new SettingsRow(Localization.getString("designer.tool-editor.tool-number"), toolNumberSpinner),
+                new SettingsRow(Localization.getString("designer.tool-editor.shape"), shapeCombo),
                 angleRow,
+                taperRow,
                 new Separator(),
-                new SettingsRow("Diameter", diameterBox),
+                new SettingsRow(Localization.getString("designer.tool-editor.diameter"), diameterBox),
                 new Separator(),
-                new SettingsRow("Feed speed", feedField),
-                new SettingsRow("Plunge speed", plungeField),
-                new SettingsRow("Depth per pass", depthField),
-                new SettingsRow("Step over", stepOverField),
+                new SettingsRow(Localization.getString("designer.tool-editor.feed-speed"), feedField),
+                new SettingsRow(Localization.getString("designer.tool-editor.plunge-speed"), plungeField),
+                new SettingsRow(Localization.getString("designer.tool-editor.depth-per-pass"), depthField),
+                new SettingsRow(Localization.getString("designer.tool-editor.tool-reach"), Localization.getString("designer.tool-editor.tool-reach.tooltip"), reachField),
+                new SettingsRow(Localization.getString("designer.tool-editor.step-over"), stepOverField),
                 new Separator(),
-                new SettingsRow("Max spindle speed", spindleSpeedField),
-                new SettingsRow("Spindle command", spindleDirectionCombo),
+                new SettingsRow(Localization.getString("designer.tool-editor.max-spindle-speed"), spindleSpeedField),
+                new SettingsRow(Localization.getString("designer.tool-editor.spindle-command"), spindleDirectionCombo),
                 errorLabel);
         updateAngleVisibility();
         setTool(null, true);
@@ -215,7 +224,9 @@ public class ToolEditorPane extends VBox {
             feedField.setValue(convert(tool.getFeedSpeed(), Unit.MM_PER_MINUTE, feedUnit));
             plungeField.setValue(convert(tool.getPlungeSpeed(), Unit.MM_PER_MINUTE, feedUnit));
             depthField.setValue(convert(tool.getDepthPerPass(), Unit.MM, depthUnit));
-            stepOverField.setValue(tool.getStepOverPercent());
+            reachField.setValue(convert(tool.getToolReach(), Unit.MM, depthUnit));
+            taperField.setValue(tool.getTaperAngleDegrees());
+            stepOverField.setValue(StepOver.toPercent(tool.getStepOverPercent()));
             spindleSpeedField.setValue(tool.getMaxSpindleSpeed());
             spindleDirectionCombo.setValue(tool.getSpindleDirection());
             updateAngleVisibility();
@@ -242,7 +253,9 @@ public class ToolEditorPane extends VBox {
         edited.setFeedSpeed((int) Math.round(convert(feedField.getValue(), feedUnit, Unit.MM_PER_MINUTE)));
         edited.setPlungeSpeed((int) Math.round(convert(plungeField.getValue(), feedUnit, Unit.MM_PER_MINUTE)));
         edited.setDepthPerPass(convert(depthField.getValue(), depthUnit, Unit.MM));
-        edited.setStepOverPercent(clampFraction(stepOverField.getValue()));
+        edited.setToolReach(convert(reachField.getValue(), depthUnit, Unit.MM));
+        edited.setTaperAngleDegrees(edited.getShape().supportsTaper() ? taperField.getValue() : 0);
+        edited.setStepOverPercent(clampFraction(StepOver.toFraction(stepOverField.getValue())));
         edited.setMaxSpindleSpeed((int) Math.round(spindleSpeedField.getValue()));
         edited.setSpindleDirection(spindleDirectionCombo.getValue());
         return edited;
@@ -266,11 +279,11 @@ public class ToolEditorPane extends VBox {
         if (current != null && current.getShape() == EndmillShape.V_BIT) {
             double angle = angleField.getValue();
             if (angle < 1 || angle > 179) {
-                error = "V-bit angle must be between 1° and 179°.";
+                error = Localization.getString("designer.tool-editor.error.v-bit-angle");
             }
         }
         if (current != null && current.getDiameter() <= 0) {
-            error = "Diameter must be greater than zero.";
+            error = Localization.getString("designer.tool-editor.error.diameter");
         }
         errorLabel.setText(error.isEmpty() ? " " : error);
         return error.isEmpty();
@@ -289,6 +302,9 @@ public class ToolEditorPane extends VBox {
         boolean show = shapeCombo.getSelectedShape() == EndmillShape.V_BIT;
         angleRow.setVisible(show);
         angleRow.setManaged(show);
+        boolean showTaper = shapeCombo.getSelectedShape().supportsTaper();
+        taperRow.setVisible(showTaper);
+        taperRow.setManaged(showTaper);
     }
 
     private UnitTextField field(Unit unit) {

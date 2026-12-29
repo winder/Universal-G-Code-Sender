@@ -9,6 +9,17 @@ import static org.assertj.core.api.Assertions.within;
 public class Mat4Test {
 
     @Test
+    public void rotationY_shouldTurnXTowardsNegativeZ() {
+        float[] rotation = Mat4.rotationY(Math.toRadians(90));
+
+        float[] turned = {rotation[0], rotation[1], rotation[2]};
+
+        assertThat(turned[0]).isCloseTo(0, within(1e-6f));
+        assertThat(turned[1]).isCloseTo(0, within(1e-6f));
+        assertThat(turned[2]).isCloseTo(-1, within(1e-6f));
+    }
+
+    @Test
     public void invert_shouldGiveIdentityWhenMultipliedWithTheOriginal() {
         float[] matrix = Mat4.multiply(
                 Mat4.perspective(Math.toRadians(45), 1.5, 1, 1000),

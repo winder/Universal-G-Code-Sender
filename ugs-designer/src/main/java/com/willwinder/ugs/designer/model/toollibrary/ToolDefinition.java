@@ -30,6 +30,16 @@ public class ToolDefinition {
      */
     public static final int UNASSIGNED_TOOL_NUMBER = 0;
 
+    /**
+     * Tool reach of a tool where it has not been measured.
+     */
+    public static final double UNKNOWN_TOOL_REACH = 0;
+
+    /**
+     * The steepest taper a tool can have, in degrees between its axis and each of its sides.
+     */
+    public static final double MAX_TAPER_ANGLE = 45;
+
     private String id;
     private String name;
     private int toolNumber;
@@ -40,6 +50,8 @@ public class ToolDefinition {
     private int feedSpeed;
     private int plungeSpeed;
     private double depthPerPass;
+    private double toolReach = UNKNOWN_TOOL_REACH;
+    private double taperAngleDegrees;
     private double stepOverPercent;
     private int maxSpindleSpeed;
     private String spindleDirection;
@@ -64,6 +76,8 @@ public class ToolDefinition {
         this.feedSpeed = other.feedSpeed;
         this.plungeSpeed = other.plungeSpeed;
         this.depthPerPass = other.depthPerPass;
+        this.toolReach = other.toolReach;
+        this.taperAngleDegrees = other.taperAngleDegrees;
         this.stepOverPercent = other.stepOverPercent;
         this.maxSpindleSpeed = other.maxSpindleSpeed;
         this.spindleDirection = other.spindleDirection;
@@ -163,6 +177,30 @@ public class ToolDefinition {
         this.depthPerPass = depthPerPass;
     }
 
+    /**
+     * How far in millimeters the tool sticks out below its holder, which is how deep it can cut
+     * before the holder would hit the stock. {@link #UNKNOWN_TOOL_REACH} means it is not known.
+     */
+    public double getToolReach() {
+        return toolReach;
+    }
+
+    public void setToolReach(double toolReach) {
+        this.toolReach = Math.max(UNKNOWN_TOOL_REACH, toolReach);
+    }
+
+    /**
+     * The angle in degrees between the axis of a tapered ball nose tool and each of its sides. Zero
+     * means the tool is straight.
+     */
+    public double getTaperAngleDegrees() {
+        return taperAngleDegrees;
+    }
+
+    public void setTaperAngleDegrees(double taperAngleDegrees) {
+        this.taperAngleDegrees = Math.clamp(taperAngleDegrees, 0, MAX_TAPER_ANGLE);
+    }
+
     public double getStepOverPercent() {
         return stepOverPercent;
     }
@@ -206,8 +244,8 @@ public class ToolDefinition {
     /**
      * Copies this tool's library-managed fields onto a {@link Settings} instance while leaving
      * project/session-level fields (safe height, stock thickness, laser diameter, flatness,
-     * preferredUnits, detectMaxSpindleSpeed) untouched. Diameter is converted to mm; feed, plunge
-     * and depth are already stored in mm / mm-per-minute. Tools that are not V-shaped carry no
+     * preferredUnits, detectMaxSpindleSpeed) untouched. Diameter is converted to mm; feed, plunge,
+     * depth and reach are already stored in mm / mm-per-minute. Tools that are not V-shaped carry no
      * angle, and leave the previously configured one alone.
      */
     public Settings applyToSettings(Settings base) {
@@ -220,6 +258,8 @@ public class ToolDefinition {
         result.setFeedSpeed(feedSpeed);
         result.setPlungeSpeed(plungeSpeed);
         result.setDepthPerPass(depthPerPass);
+        result.setToolReach(toolReach);
+        result.setToolTaperAngle(taperAngleDegrees);
         result.setToolStepOver(stepOverPercent);
         result.setMaxSpindleSpeed(maxSpindleSpeed);
         result.setSpindleDirection(getSpindleDirection());
@@ -244,6 +284,8 @@ public class ToolDefinition {
                 && feedSpeed == other.feedSpeed
                 && plungeSpeed == other.plungeSpeed
                 && Double.compare(depthPerPass, other.depthPerPass) == 0
+                && Double.compare(toolReach, other.toolReach) == 0
+                && Double.compare(taperAngleDegrees, other.taperAngleDegrees) == 0
                 && Double.compare(stepOverPercent, other.stepOverPercent) == 0
                 && maxSpindleSpeed == other.maxSpindleSpeed
                 && Objects.equals(getSpindleDirection(), other.getSpindleDirection());

@@ -31,7 +31,13 @@ import com.willwinder.ugs.designer.entities.Anchor;
 import com.willwinder.ugs.designer.entities.Entity;
 import com.willwinder.ugs.designer.entities.EntityGroup;
 import com.willwinder.ugs.designer.entities.cuttable.Group;
+import com.willwinder.ugs.designer.entities.cuttable.IndexedSides;
+import com.willwinder.ugs.designer.entities.cuttable.MeshModel;
+import com.willwinder.ugs.designer.entities.cuttable.MeshStrategy;
 import com.willwinder.ugs.designer.entities.cuttable.Rectangle;
+import com.willwinder.ugs.designer.entities.cuttable.RotaryAxis;
+import com.willwinder.ugs.designer.io.stl.StlMesh;
+import com.willwinder.ugs.designer.io.stl.StlTestFiles;
 import com.willwinder.ugs.designer.logic.Controller;
 import com.willwinder.ugs.designer.logic.DesignModel;
 import com.willwinder.ugs.designer.model.CoolantMode;
@@ -86,6 +92,8 @@ public class UgsDesignWriterTest {
         assertEquals(321, writtenSettings.getPlungeSpeed());
         assertEquals(6.5, writtenSettings.getToolDiameter(), 0.1);
         assertEquals(EndmillShape.V_BIT, writtenSettings.getToolShape());
+        assertEquals(18.5, writtenSettings.getToolReach(), 0.1);
+        assertEquals(4.7, writtenSettings.getToolTaperAngle(), 0.01);
         assertEquals(12.5, writtenSettings.getSafeHeight(), 0.1);
         assertEquals(UnitUtils.Units.INCH, writtenSettings.getPreferredUnits());
         assertEquals(0.75, writtenSettings.getToolStepOver(), 0.1);
@@ -194,6 +202,46 @@ public class UgsDesignWriterTest {
         return writeAndRead(settings, model);
     }
 
+    @Test
+    public void write_shouldPersistTheIndexedRoughingOfMeshModels() {
+        MeshModel model = new MeshModel(new StlMesh(StlTestFiles.box(0, 0, 0, 20, 10, 4)));
+        model.setRotaryAxis(RotaryAxis.A);
+        model.setStrategy(MeshStrategy.INDEXED_ROUGHING);
+        DesignModel designModel = new DesignModel();
+        designModel.insertEntities(List.of(model));
+
+        Design design = writeAndRead(new Settings(), designModel);
+
+        assertEquals(MeshStrategy.INDEXED_ROUGHING, ((MeshModel) design.getEntities().getFirst()).getStrategy());
+    }
+
+    @Test
+    public void write_shouldPersistMeshModels() {
+        MeshModel model = new MeshModel(new StlMesh(StlTestFiles.box(0, 0, 0, 20, 10, 4)));
+        model.setRotationX(90);
+        model.setPosition(new Point2D.Double(30, 40));
+        model.setRotaryAxis(RotaryAxis.B);
+        model.setStockDiameter(25);
+        model.setStrategy(MeshStrategy.INDEXED_FINISH);
+        model.setIndexedSides(IndexedSides.EIGHT);
+        DesignModel designModel = new DesignModel();
+        designModel.insertEntities(List.of(model));
+
+        Design design = writeAndRead(new Settings(), designModel);
+
+        MeshModel read = (MeshModel) design.getEntities().getFirst();
+        assertEquals(90, read.getRotationX(), 0.0001);
+        assertEquals(RotaryAxis.B, read.getRotaryAxis());
+        assertEquals(25, read.getStockDiameter(), 0.0001);
+        assertEquals(IndexedSides.EIGHT, read.getIndexedSides());
+        assertEquals(MeshStrategy.INDEXED_FINISH, read.getStrategy());
+        assertEquals(model.getMesh().getTriangleCount(), read.getMesh().getTriangleCount());
+        assertEquals(-10, read.getPosition().getX(), 0.0001);
+        assertEquals(40, read.getPosition().getY(), 0.0001);
+        assertEquals(20, read.getSize().getWidth(), 0.0001);
+        assertEquals(4, read.getSize().getHeight(), 0.0001);
+    }
+
     private Design writeAndRead(Settings settings, DesignModel designModel) {
         when(controller.getSettings()).thenReturn(settings);
         when(controller.getModel()).thenReturn(designModel);
@@ -212,6 +260,8 @@ public class UgsDesignWriterTest {
         settings.setPlungeSpeed(321);
         settings.setToolDiameter(6.5);
         settings.setToolShape(EndmillShape.V_BIT);
+        settings.setToolReach(18.5);
+        settings.setToolTaperAngle(4.7);
         settings.setSafeHeight(12.5);
         settings.setPreferredUnits(UnitUtils.Units.INCH);
         settings.setToolStepOver(0.75);
