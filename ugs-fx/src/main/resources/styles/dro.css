@@ -101,6 +101,10 @@
     -fx-fill: #ff970b;
 }
 
+.highlightable-label.highlight:overridden .label {
+    -fx-text-fill: #ff970b;
+}
+
 .highlightable-label:overridden .override-percent,
 .highlightable-label.highlight:overridden .override-percent {
     -fx-opacity: 1;
