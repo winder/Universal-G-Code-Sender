@@ -45,16 +45,12 @@ import java.util.stream.Collectors;
  * the items are ordered by their menu order; the top level menus themselves are ordered by the
  * lowest menu order found in each category.
  *
- * <p>Categories whose lowest menu order is at or above {@link #RIGHT_ALIGNED_MENU_ORDER} are shown
- * right-aligned, which is where the help menu lives.
- *
  * <p>On macOS the menus are rendered in the native system menu bar at the top of the screen, on
  * other platforms they are shown in-window at the top.
  */
 public class MainMenuBar extends HBox {
 
     private static final int ICON_SIZE = 16;
-    private static final int RIGHT_ALIGNED_MENU_ORDER = 1000;
 
     /**
      * Items are grouped into visually separated sections by the hundreds digit of their menu
@@ -67,7 +63,7 @@ public class MainMenuBar extends HBox {
     }
 
     private void build() {
-        Map<Boolean, List<Menu>> menusByAlignment = ActionRegistry.getInstance().getActions().stream()
+        List<Menu> menus = ActionRegistry.getInstance().getActions().stream()
                 .filter(Action::isMenuVisible)
                 .filter(action -> action.getCategory() != null && !action.getCategory().isBlank())
                 .collect(Collectors.groupingBy(Action::getCategory))
@@ -75,29 +71,14 @@ public class MainMenuBar extends HBox {
                 .sorted(Comparator
                         .comparingInt((Map.Entry<String, List<Action>> entry) -> lowestOrder(entry.getValue()))
                         .thenComparing(Map.Entry::getKey))
-                .collect(Collectors.partitioningBy(
-                        entry -> lowestOrder(entry.getValue()) >= RIGHT_ALIGNED_MENU_ORDER,
-                        Collectors.mapping(entry -> createMenu(entry.getKey(), entry.getValue()), Collectors.toList())));
+                .map(entry -> createMenu(entry.getKey(), entry.getValue()))
+                .toList();
 
-        List<Menu> leftMenus = menusByAlignment.get(false);
-        List<Menu> rightMenus = menusByAlignment.get(true);
-
-        // Only a single menu bar per stage may use the system menu bar, so on macOS all menus go
-        // into the same bar. There is no right alignment in the native menu bar anyway.
-        MenuBar leftMenuBar = new MenuBar();
-        leftMenuBar.setUseSystemMenuBar(true);
-        leftMenuBar.getMenus().addAll(leftMenus);
-        leftMenuBar.setMaxWidth(Double.MAX_VALUE);
-        HBox.setHgrow(leftMenuBar, Priority.ALWAYS);
-        getChildren().add(leftMenuBar);
-
-        if (SystemUtils.IS_OS_MAC) {
-            leftMenuBar.getMenus().addAll(rightMenus);
-        } else if (!rightMenus.isEmpty()) {
-            MenuBar rightMenuBar = new MenuBar();
-            rightMenuBar.getMenus().addAll(rightMenus);
-            getChildren().add(rightMenuBar);
-        }
+        MenuBar menuBar = new MenuBar();
+        menuBar.setUseSystemMenuBar(true);
+        menuBar.getMenus().addAll(menus);
+        HBox.setHgrow(menuBar, Priority.ALWAYS);
+        getChildren().add(menuBar);
     }
 
     private int lowestOrder(List<Action> actions) {

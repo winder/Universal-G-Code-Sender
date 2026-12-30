@@ -19,6 +19,7 @@
 package com.willwinder.universalgcodesender.fx.stage;
 
 import com.willwinder.universalgcodesender.fx.component.ButtonBox;
+import com.willwinder.universalgcodesender.fx.component.ControllerInfoPane;
 import com.willwinder.universalgcodesender.fx.helper.BrowserHelper;
 import com.willwinder.universalgcodesender.fx.helper.SvgLoader;
 import com.willwinder.universalgcodesender.fx.model.ScreenSize;
@@ -58,8 +59,12 @@ import javafx.stage.Modality;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /**
  * Shows information about the application together with the application log captured by the
@@ -74,6 +79,8 @@ public class AboutStage extends Stage {
     private final InMemoryLogHandler logHandler = InMemoryLogHandler.getInstance();
     private final TextArea logTextArea = new TextArea();
     private final Consumer<String> logListener = entry -> Platform.runLater(() -> logTextArea.appendText(entry));
+    private final ControllerInfoPane controllerInfoPane = new ControllerInfoPane();
+    private final Map<String, Label> detailLabels = new LinkedHashMap<>();
     private Rectangle2D originalBounds;
 
     public AboutStage(Window owner) {
@@ -85,8 +92,12 @@ public class AboutStage extends Stage {
 
         TabPane tabPane = new TabPane();
         tabPane.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
-        tabPane.getTabs().add(new Tab(Localization.getString("actions.openAbout"), createAboutPane()));
-        tabPane.getTabs().add(new Tab(Localization.getString("about.log"), createLogPane()));
+        Tab aboutTab = new Tab(Localization.getString("actions.openAbout"), createAboutPane());
+        tabPane.getTabs().add(aboutTab);
+        Tab controllerTab = new Tab(Localization.getString("about.controller"), controllerInfoPane);
+        tabPane.getTabs().add(controllerTab);
+        Tab logTab = new Tab(Localization.getString("about.log"), createLogPane());
+        tabPane.getTabs().add(logTab);
         tabPane.getTabs().add(new Tab(Localization.getString("about.testing"), createTestingPane()));
 
         Button closeButton = new Button(Localization.getString("close"));
@@ -95,6 +106,12 @@ public class AboutStage extends Stage {
         ButtonBox buttonBox = new ButtonBox();
         ButtonBox.setButtonData(closeButton, ButtonBox.ButtonData.CANCEL_CLOSE);
         buttonBox.getButtons().add(closeButton);
+
+        Button copyControllerButton = createCopyButton(controllerInfoPane::getText);
+        copyControllerButton.disableProperty().bind(controllerInfoPane.connectedProperty().not());
+        showWhileSelected(aboutTab, buttonBox, createCopyButton(this::getAboutText));
+        showWhileSelected(controllerTab, buttonBox, copyControllerButton);
+        showWhileSelected(logTab, buttonBox, createCopyButton(logTextArea::getText), createClearLogButton());
 
         BorderPane root = new BorderPane();
         root.setCenter(tabPane);
@@ -117,14 +134,18 @@ public class AboutStage extends Stage {
             logTextArea.setText(logHandler.getLogText());
             logTextArea.positionCaret(logTextArea.getLength());
             logHandler.addListener(logListener);
+            controllerInfoPane.startListening();
         });
-        setOnHidden(_ -> logHandler.removeListener(logListener));
+        setOnHidden(_ -> {
+            logHandler.removeListener(logListener);
+            controllerInfoPane.stopListening();
+        });
     }
 
     private VBox createAboutPane() {
         Label nameLabel = new Label(APPLICATION_NAME);
         nameLabel.setStyle("-fx-font-size: 20; -fx-font-weight: bold;");
-        Label versionLabel = new Label(Localization.getString("version") + " " + Version.getVersionString());
+        Label versionLabel = new Label(getVersionText());
 
         VBox titleBox = new VBox(4, nameLabel, versionLabel);
         titleBox.setAlignment(Pos.CENTER_LEFT);
@@ -198,6 +219,7 @@ public class AboutStage extends Stage {
         valueLabel.setWrapText(true);
         grid.add(new Label(title), 0, row);
         grid.add(valueLabel, 1, row);
+        detailLabels.put(title, valueLabel);
         return valueLabel;
     }
 
@@ -213,23 +235,41 @@ public class AboutStage extends Stage {
         logTextArea.setWrapText(false);
         logTextArea.setStyle("-fx-font-family: monospace; -fx-font-size: 11;");
 
+        BorderPane logPane = new BorderPane();
+        logPane.setPadding(new Insets(10));
+        logPane.setCenter(logTextArea);
+        return logPane;
+    }
+
+    private static void showWhileSelected(Tab tab, ButtonBox buttonBox, Button... buttons) {
+        for (Button button : buttons) {
+            ButtonBox.setButtonData(button, ButtonBox.ButtonData.LEFT);
+        }
+        if (tab.isSelected()) {
+            buttonBox.getButtons().addAll(buttons);
+        }
+        tab.selectedProperty().addListener((_, _, selected) -> {
+            if (selected) {
+                buttonBox.getButtons().addAll(buttons);
+            } else {
+                buttonBox.getButtons().removeAll(buttons);
+            }
+        });
+    }
+
+    private static Button createCopyButton(Supplier<String> text) {
         Button copyButton = new Button(Localization.getString("about.copyLog"));
-        copyButton.setOnAction(_ -> copyLogToClipboard());
+        copyButton.setOnAction(_ -> copyToClipboard(text.get()));
+        return copyButton;
+    }
+
+    private Button createClearLogButton() {
         Button clearButton = new Button(Localization.getString("mainWindow.swing.clearOutput"));
         clearButton.setOnAction(_ -> {
             logHandler.clear();
             logTextArea.clear();
         });
-
-        HBox buttons = new HBox(8, copyButton, clearButton);
-        buttons.setAlignment(Pos.CENTER_RIGHT);
-        buttons.setPadding(new Insets(8, 0, 0, 0));
-
-        BorderPane logPane = new BorderPane();
-        logPane.setPadding(new Insets(10));
-        logPane.setCenter(logTextArea);
-        logPane.setBottom(buttons);
-        return logPane;
+        return clearButton;
     }
 
     private VBox createTestingPane() {
@@ -293,9 +333,20 @@ public class AboutStage extends Stage {
                 .orElse(null);
     }
 
-    private void copyLogToClipboard() {
+    private String getAboutText() {
+        String details = detailLabels.entrySet().stream()
+                .map(detail -> detail.getKey() + ": " + detail.getValue().getText())
+                .collect(Collectors.joining("\n"));
+        return APPLICATION_NAME + "\n" + getVersionText() + "\n" + details;
+    }
+
+    private static String getVersionText() {
+        return Localization.getString("version") + " " + Version.getVersionString();
+    }
+
+    private static void copyToClipboard(String text) {
         ClipboardContent content = new ClipboardContent();
-        content.putString(logTextArea.getText());
+        content.putString(text);
         Clipboard.getSystemClipboard().setContent(content);
     }
 }
