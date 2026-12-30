@@ -25,6 +25,7 @@ import com.willwinder.ugs.designer.entities.cuttable.Path;
 import com.willwinder.ugs.designer.model.Design;
 import org.apache.commons.io.IOUtils;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
@@ -213,6 +214,34 @@ public class GerberReaderTest {
 
         assertEquals(0.5, entity.getBounds().getX(), 0.001);
         assertEquals(1.5, entity.getBounds().getY(), 0.001);
+    }
+
+    @Test
+    public void readObroundApertureShouldHaveStraightSidesAndRoundEnds() {
+        String data = """
+                %LPD*%
+                %ADD10O,3.0X1.0*%
+                %ADD11O,1.0X3.0*%
+                %FSLAX46Y46*%
+                D10*
+                X2000000Y2000000D03*
+                D11*
+                X12000000Y2000000D03*
+                """;
+        Design design = new GerberReader().read(IOUtils.toInputStream(data, StandardCharsets.UTF_8)).orElseThrow();
+        Shape copper = design.getEntities().get(0).getShape();
+
+        // The straight sides start where the half circles end
+        assertTrue(copper.contains(1.05, 2.45));
+        assertTrue(copper.contains(2.95, 1.55));
+        assertTrue(copper.contains(12.45, 1.05));
+        assertTrue(copper.contains(11.55, 2.95));
+
+        // The corners are cut off by the half circles
+        assertFalse(copper.contains(0.55, 2.45));
+        assertFalse(copper.contains(3.45, 1.55));
+        assertFalse(copper.contains(12.45, 0.55));
+        assertFalse(copper.contains(11.55, 3.45));
     }
 
     @Test

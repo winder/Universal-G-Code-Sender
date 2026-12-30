@@ -534,7 +534,10 @@ public final class GerberReader implements DesignReader {
         } else if (state.getCurrentAperture().code() == Code.OBROUND) {
             double w = state.getCurrentAperture().params()[0];
             double h = state.getCurrentAperture().params()[1];
-            addEntity(new Ellipse(x - (w / 2), y - (h / 2), w, h));
+            // An obround has straight sides and its two ends are half circles
+            Rectangle obround = new Rectangle(x - (w / 2), y - (h / 2), w, h);
+            obround.setCornerRadius(Math.min(w, h) / 2);
+            addEntity(obround);
         } else if (state.getCurrentAperture().isMacro()) {
             flashMacro(x, y, state.getCurrentAperture());
         }
