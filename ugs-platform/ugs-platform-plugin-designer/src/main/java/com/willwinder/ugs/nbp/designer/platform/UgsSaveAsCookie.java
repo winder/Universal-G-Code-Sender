@@ -30,6 +30,7 @@ import org.openide.loaders.SaveAsCapable;
 import org.openide.nodes.Node;
 
 import java.io.File;
+import java.util.Arrays;
 import java.util.List;
 import javax.swing.filechooser.FileFilter;
 import javax.swing.filechooser.FileNameExtensionFilter;
@@ -43,14 +44,19 @@ import static com.willwinder.ugs.designer.actions.SaveAction.UGSD_EXT;
  * @author Joacim Breiler
  */
 public class UgsSaveAsCookie implements SaveAsCapable, SaveAsFileFilterProvider, Node.Cookie {
-    private static final String GCODE_EXTENSION = ".gcode";
+    private static final String[] GCODE_EXTENSIONS = {"gcode", "nc", "ngc"};
+    private final UgsDataObject dataObject;
+
+    public UgsSaveAsCookie(UgsDataObject dataObject) {
+        this.dataObject = dataObject;
+    }
 
     @Override
     public List<FileFilter> getSaveAsFileFilters() {
         return List.of(
                 new FileNameExtensionFilter("UGS Design (ugsd)", "ugsd"),
                 new FileNameExtensionFilter("Scalable Vector Graphics (svg)", "svg"),
-                new FileNameExtensionFilter("G-code (gcode)", "gcode", "nc"));
+                new FileNameExtensionFilter("G-code (gcode, nc, ngc)", GCODE_EXTENSIONS));
     }
 
     @Override
@@ -61,7 +67,7 @@ public class UgsSaveAsCookie implements SaveAsCapable, SaveAsFileFilterProvider,
             return;
         }
 
-        if (StringUtils.endsWithIgnoreCase(name, GCODE_EXTENSION)) {
+        if (isGcodeFile(name)) {
             File file = new File(folder.getPath(), name);
             new GcodeDesignWriter().write(file, ControllerFactory.getController());
             return;
@@ -69,6 +75,13 @@ public class UgsSaveAsCookie implements SaveAsCapable, SaveAsFileFilterProvider,
 
         File file = new File(folder.getPath(), StringUtils.appendIfMissing(name, UGSD_EXT));
         new UgsDesignWriter().write(file, ControllerFactory.getController());
+        // The changes are stored in the new file, so closing the original must not offer to save them there too
+        dataObject.setModified(false);
         new OpenFileAction(file).actionPerformed(null);
+    }
+
+    static boolean isGcodeFile(String name) {
+        return Arrays.stream(GCODE_EXTENSIONS)
+                .anyMatch(extension -> StringUtils.endsWithIgnoreCase(name, "." + extension));
     }
 }

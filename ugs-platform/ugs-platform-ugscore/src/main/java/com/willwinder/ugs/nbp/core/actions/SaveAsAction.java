@@ -18,6 +18,7 @@
  */
 package com.willwinder.ugs.nbp.core.actions;
 
+import com.willwinder.ugs.nbp.lib.EditorUtils;
 import com.willwinder.ugs.nbp.lib.services.LocalizingService;
 import org.apache.commons.lang3.StringUtils;
 import org.openide.DialogDisplayer;
@@ -32,9 +33,6 @@ import org.openide.loaders.SaveAsCapable;
 import org.openide.util.ContextAwareAction;
 import org.openide.util.Exceptions;
 import org.openide.util.Lookup;
-import org.openide.util.LookupEvent;
-import org.openide.util.LookupListener;
-import org.openide.util.Mutex;
 import org.openide.util.Utilities;
 import org.openide.util.WeakListeners;
 import org.openide.windows.TopComponent;
@@ -43,22 +41,26 @@ import org.openide.windows.WindowManager;
 import javax.swing.AbstractAction;
 import javax.swing.Action;
 import javax.swing.JFileChooser;
-import javax.swing.SwingUtilities;
 import javax.swing.filechooser.FileFilter;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.event.ActionEvent;
 import java.beans.PropertyChangeListener;
 import java.io.File;
 import java.io.IOException;
-import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.stream.Stream;
 
 /**
  * A replacement for the built-in SaveAsAction that lets the active
  * {@link SaveAsCapable} document contribute selectable file formats through
  * {@link SaveAsFileFilterProvider}. Documents that do not implement that interface behave exactly
  * like the platform default.
+ * <p>
+ * Unlike the platform default it is available whenever a document that can be saved is open, even
+ * if another panel such as the design settings has the focus.
  *
  * @author Joacim Breiler
  */
@@ -68,42 +70,38 @@ import java.util.logging.Logger;
 public final class SaveAsAction extends AbstractAction implements ContextAwareAction {
 
     private final Lookup context;
-    private final boolean isGlobal;
-    private Lookup.Result<SaveAsCapable> lkpInfo;
-    private boolean isDirty = true;
-    private PropertyChangeListener registryListener;
-    private LookupListener lookupListener;
+    /**
+     * The registry only holds this weakly, so it needs to be referenced for as long as the action lives.
+     */
+    private final transient PropertyChangeListener registryListener = _ -> refreshEnabled();
+    private boolean isListeningToRegistry;
 
     public SaveAsAction() {
-        this(Utilities.actionsGlobalContext(), true);
+        this(Utilities.actionsGlobalContext());
     }
 
-    private SaveAsAction(Lookup context, boolean isGlobal) {
+    private SaveAsAction(Lookup context) {
         super("Save As...");
         this.context = context;
-        this.isGlobal = isGlobal;
         putValue("noIconInMenu", Boolean.TRUE);
         setEnabled(false);
     }
 
     @Override
     public boolean isEnabled() {
-        if (isDirty || getPropertyChangeListeners().length == 0) {
-            refreshEnabled();
-        }
+        refreshEnabled();
         return super.isEnabled();
     }
 
     @Override
     public void actionPerformed(ActionEvent e) {
-        refreshListeners();
-        Collection<? extends SaveAsCapable> inst = lkpInfo.allInstances();
-        if (inst.isEmpty()) {
+        Lookup document = findDocument().orElse(null);
+        if (document == null) {
             return;
         }
 
-        SaveAsCapable saveAs = inst.iterator().next();
-        File newFile = getNewFileName(saveAs);
+        SaveAsCapable saveAs = document.lookup(SaveAsCapable.class);
+        File newFile = getNewFileName(saveAs, document.lookup(DataObject.class));
         if (null == newFile) {
             return;
         }
@@ -121,10 +119,10 @@ public final class SaveAsAction extends AbstractAction implements ContextAwareAc
         }
     }
 
-    private File getNewFileName(SaveAsCapable saveAs) {
+    private File getNewFileName(SaveAsCapable saveAs, DataObject dataObject) {
         File newFile = null;
-        FileObject currentFileObject = getCurrentFileObject();
-        if (null != currentFileObject) {
+        if (null != dataObject) {
+            FileObject currentFileObject = dataObject.getPrimaryFile();
             newFile = FileUtil.toFile(currentFileObject);
             if (null == newFile) {
                 newFile = new File(currentFileObject.getNameExt());
@@ -170,14 +168,14 @@ public final class SaveAsAction extends AbstractAction implements ContextAwareAc
             return;
         }
 
-        java.util.List<FileFilter> fileFilters = provider.getSaveAsFileFilters();
+        List<FileFilter> fileFilters = provider.getSaveAsFileFilters();
         if (fileFilters == null || fileFilters.isEmpty()) {
             return;
         }
 
         chooser.setAcceptAllFileFilterUsed(false);
         fileFilters.forEach(chooser::addChoosableFileFilter);
-        chooser.setFileFilter(fileFilters.get(0));
+        chooser.setFileFilter(fileFilters.getFirst());
     }
 
     private File applyExtension(File file, FileFilter fileFilter) {
@@ -199,80 +197,39 @@ public final class SaveAsAction extends AbstractAction implements ContextAwareAc
         return new File(file.getParentFile(), file.getName() + "." + extensionFilter.getExtensions()[0]);
     }
 
-    private FileObject getCurrentFileObject() {
-        TopComponent tc = TopComponent.getRegistry().getActivated();
-        if (null != tc) {
-            DataObject dob = tc.getLookup().lookup(DataObject.class);
-            if (null != dob) {
-                return dob.getPrimaryFile();
-            }
-        }
-        return null;
-    }
-
     @Override
     public Action createContextAwareInstance(Lookup actionContext) {
-        return new SaveAsAction(actionContext, false);
+        return new SaveAsAction(actionContext);
     }
 
     @Override
     public synchronized void addPropertyChangeListener(PropertyChangeListener listener) {
         super.addPropertyChangeListener(listener);
-        refreshListeners();
-    }
-
-    @Override
-    public synchronized void removePropertyChangeListener(PropertyChangeListener listener) {
-        super.removePropertyChangeListener(listener);
-        Mutex.EVENT.readAccess(this::refreshListeners);
-    }
-
-    private PropertyChangeListener createRegistryListener() {
-        return WeakListeners.propertyChange(evt -> isDirty = true, TopComponent.getRegistry());
-    }
-
-    private LookupListener createLookupListener() {
-        LookupListener listener = (LookupEvent ev) -> isDirty = true;
-        return WeakListeners.create(LookupListener.class, listener, lkpInfo);
+        if (!isListeningToRegistry) {
+            isListeningToRegistry = true;
+            TopComponent.Registry registry = TopComponent.getRegistry();
+            registry.addPropertyChangeListener(WeakListeners.propertyChange(registryListener, registry));
+        }
     }
 
     private void refreshEnabled() {
-        if (lkpInfo == null) {
-            lkpInfo = context.lookup(new Lookup.Template<>(SaveAsCapable.class));
-        }
-
-        TopComponent tc = TopComponent.getRegistry().getActivated();
-        boolean isEditorWindowActivated = null != tc && WindowManager.getDefault().isEditorTopComponent(tc);
-        setEnabled(!lkpInfo.allItems().isEmpty() && isEditorWindowActivated);
-        isDirty = false;
+        setEnabled(findDocument().isPresent());
     }
 
-    private void refreshListeners() {
-        assert SwingUtilities.isEventDispatchThread() : "this shall be called just from AWT thread";
+    private Optional<Lookup> findDocument() {
+        return findDocument(context, EditorUtils.getOpenEditors());
+    }
 
-        if (lkpInfo == null) {
-            lkpInfo = context.lookup(new Lookup.Template<>(SaveAsCapable.class));
-        }
-
-        if (getPropertyChangeListeners().length == 0) {
-            if (isGlobal && null != registryListener) {
-                TopComponent.getRegistry().removePropertyChangeListener(registryListener);
-                registryListener = null;
-            }
-            if (null != lookupListener) {
-                lkpInfo.removeLookupListener(lookupListener);
-                lookupListener = null;
-            }
-        } else {
-            if (null == registryListener) {
-                registryListener = createRegistryListener();
-                TopComponent.getRegistry().addPropertyChangeListener(registryListener);
-            }
-            if (null == lookupListener) {
-                lookupListener = createLookupListener();
-                lkpInfo.addLookupListener(lookupListener);
-            }
-            refreshEnabled();
-        }
+    /**
+     * Finds the document to save, preferring the one in the current context over other open editors.
+     *
+     * @param context     the context of the action
+     * @param openEditors all open editors
+     * @return the lookup of the document, or empty if there is no document that can be saved
+     */
+    static Optional<Lookup> findDocument(Lookup context, List<TopComponent> openEditors) {
+        return Stream.concat(Stream.of(context), openEditors.stream().map(TopComponent::getLookup))
+                .filter(lookup -> lookup.lookup(SaveAsCapable.class) != null)
+                .findFirst();
     }
 }
