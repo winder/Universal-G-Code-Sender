@@ -125,7 +125,7 @@ $JAVA_HOME/bin/jpackage \
   --dest target/installer \
   --input target/installer/input/libs \
   --name "Universal Gcode Sender" \
-  --main-class com.willwinder.universalgcodesender.fx.Main \
+  --main-class com.willwinder.universalgcodesender.fx.Launcher \
   --main-jar ${MAIN_JAR} \
   --resource-dir installer \
   --java-options "--enable-native-access=ALL-UNNAMED -Dugs.vulkan.library=\$APPDIR/libMoltenVK.dylib -XX:MaxRAMPercentage=85.0 -Dprism.forceGPU=true -Djavafx.autoproxy.disable=true -Djavafx.preloader=com.willwinder.universalgcodesender.fx.Preloader"  \
