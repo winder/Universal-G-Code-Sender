@@ -83,7 +83,7 @@ public final class RulerRenderable implements Renderable, OverlayPainter {
     }
 
     private final UGSEventListener eventListener = this::onEvent;
-    private final ChangeListener<Object> redrawListener = (observable, oldValue, newValue) -> requestRender();
+    private final ChangeListener<Object> redrawListener = (_, _, _) -> requestRender();
     private final List<Label> xLabels = new ArrayList<>();
     private final List<Label> yLabels = new ArrayList<>();
     private Scene scene;
@@ -164,10 +164,19 @@ public final class RulerRenderable implements Renderable, OverlayPainter {
         double spacing = camera.project(labels.get(0).position())
                 .flatMap(first -> camera.project(labels.get(1).position()).map(first::distance))
                 .orElse(MIN_LABEL_SPACING_PX);
-        int stride = spacing < 1e-6 ? labels.size() : (int) Math.max(1, Math.ceil(MIN_LABEL_SPACING_PX / spacing));
+        int stride = labelStride(spacing, labels.size());
         for (int i = 0; i < labels.size(); i += stride) {
             paintLabel(graphics, camera, labels.get(i));
         }
+    }
+
+    // A degenerate camera projects to NaN, which would otherwise become a stride of zero and
+    // never get through the labels
+    static int labelStride(double spacing, int labelCount) {
+        if (Double.isNaN(spacing) || spacing < 1e-6) {
+            return labelCount;
+        }
+        return (int) Math.max(1, Math.ceil(MIN_LABEL_SPACING_PX / spacing));
     }
 
     private static void paintLabel(GraphicsContext graphics, Camera camera, Label label) {
