@@ -45,6 +45,7 @@ public class Settings {
     private static final String DRAWER_EXPANDED = "drawer.expanded";
     private static final String WINDOW_LEFT_PANE_COLLAPSED = "window.leftPaneCollapsed";
     private static final String WINDOW_RIGHT_PANE_COLLAPSED = "window.rightPaneCollapsed";
+    private static final String CHECK_FOR_UPDATES_ON_STARTUP = "update.checkOnStartup";
 
     private static final Preferences preferences = Preferences.userNodeForPackage(Settings.class);
     private static Settings instance;
@@ -64,23 +65,25 @@ public class Settings {
     private final BooleanProperty drawerExpanded = new SimpleBooleanProperty(loadBoolean(DRAWER_EXPANDED, false));
     private final BooleanProperty windowLeftPaneCollapsed = new SimpleBooleanProperty(loadBoolean(WINDOW_LEFT_PANE_COLLAPSED, false));
     private final BooleanProperty windowRightPaneCollapsed = new SimpleBooleanProperty(loadBoolean(WINDOW_RIGHT_PANE_COLLAPSED, false));
+    private final BooleanProperty checkForUpdatesOnStartup = new SimpleBooleanProperty(loadBoolean(CHECK_FOR_UPDATES_ON_STARTUP, true));
 
     public Settings() {
-        windowWidth.addListener((obs, oldVal, newVal) -> saveDouble(WINDOW_WIDTH, newVal.doubleValue()));
-        windowHeight.addListener((obs, oldVal, newVal) -> saveDouble(WINDOW_HEIGHT, newVal.doubleValue()));
-        windowPositionX.addListener((obs, oldVal, newVal) -> saveDouble(WINDOW_POSITION_X, newVal.doubleValue()));
-        windowPositionY.addListener((obs, oldVal, newVal) -> saveDouble(WINDOW_POSITION_Y, newVal.doubleValue()));
-        windowDividerLeft.addListener((obs, oldVal, newVal) -> saveDouble(WINDOW_DIVIDER_LEFT, newVal.doubleValue()));
-        windowDividerContent.addListener((obs, oldVal, newVal) -> saveDouble(WINDOW_DIVIDER_CONTENT, newVal.doubleValue()));
-        windowDividerInspector.addListener((obs, oldVal, newVal) -> saveDouble(WINDOW_DIVIDER_INSPECTOR, newVal.doubleValue()));
-        windowDividerInspectorSections.addListener((obs, oldVal, newVal) -> saveDouble(WINDOW_DIVIDER_INSPECTOR_SECTIONS, newVal.doubleValue()));
-        pendantAutostart.addListener((obs, oldVal, newVal) -> saveBoolean(PENDANT_AUTOSTART, newVal));
-        showToolbarText.addListener((obs, oldVal, newVal) -> saveBoolean(SHOW_TOOLBAR_TEXT, newVal));
-        showMachinePosition.addListener((obs, oldVal, newVal) -> saveBoolean(SHOW_MACHINE_POSITION, newVal));
-        drawerSelectedIndex.addListener((obs, oldVal, newVal) -> saveInt(DRAWER_SELECTED_INDEX, newVal.intValue()));
-        drawerExpanded.addListener((obs, oldVal, newVal) -> saveBoolean(DRAWER_EXPANDED, newVal));
-        windowLeftPaneCollapsed.addListener((obs, oldVal, newVal) -> saveBoolean(WINDOW_LEFT_PANE_COLLAPSED, newVal));
-        windowRightPaneCollapsed.addListener((obs, oldVal, newVal) -> saveBoolean(WINDOW_RIGHT_PANE_COLLAPSED, newVal));
+        windowWidth.addListener((_, _, newVal) -> saveDouble(WINDOW_WIDTH, newVal.doubleValue()));
+        windowHeight.addListener((_, _, newVal) -> saveDouble(WINDOW_HEIGHT, newVal.doubleValue()));
+        windowPositionX.addListener((_, _, newVal) -> saveDouble(WINDOW_POSITION_X, newVal.doubleValue()));
+        windowPositionY.addListener((_, _, newVal) -> saveDouble(WINDOW_POSITION_Y, newVal.doubleValue()));
+        windowDividerLeft.addListener((_, _, newVal) -> saveDouble(WINDOW_DIVIDER_LEFT, newVal.doubleValue()));
+        windowDividerContent.addListener((_, _, newVal) -> saveDouble(WINDOW_DIVIDER_CONTENT, newVal.doubleValue()));
+        windowDividerInspector.addListener((_, _, newVal) -> saveDouble(WINDOW_DIVIDER_INSPECTOR, newVal.doubleValue()));
+        windowDividerInspectorSections.addListener((_, _, newVal) -> saveDouble(WINDOW_DIVIDER_INSPECTOR_SECTIONS, newVal.doubleValue()));
+        pendantAutostart.addListener((_, _, newVal) -> saveBoolean(PENDANT_AUTOSTART, newVal));
+        showToolbarText.addListener((_, _, newVal) -> saveBoolean(SHOW_TOOLBAR_TEXT, newVal));
+        showMachinePosition.addListener((_, _, newVal) -> saveBoolean(SHOW_MACHINE_POSITION, newVal));
+        drawerSelectedIndex.addListener((_, _, newVal) -> saveInt(DRAWER_SELECTED_INDEX, newVal.intValue()));
+        drawerExpanded.addListener((_, _, newVal) -> saveBoolean(DRAWER_EXPANDED, newVal));
+        windowLeftPaneCollapsed.addListener((_, _, newVal) -> saveBoolean(WINDOW_LEFT_PANE_COLLAPSED, newVal));
+        windowRightPaneCollapsed.addListener((_, _, newVal) -> saveBoolean(WINDOW_RIGHT_PANE_COLLAPSED, newVal));
+        checkForUpdatesOnStartup.addListener((_, _, newVal) -> saveBoolean(CHECK_FOR_UPDATES_ON_STARTUP, newVal));
     }
 
     public static Settings getInstance() {
@@ -156,6 +159,10 @@ public class Settings {
      */
     public BooleanProperty windowRightPaneCollapsedProperty() {
         return windowRightPaneCollapsed;
+    }
+
+    public BooleanProperty checkForUpdatesOnStartupProperty() {
+        return checkForUpdatesOnStartup;
     }
 
     private double loadDouble(String key, double defaultVal) {

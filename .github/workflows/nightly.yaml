@@ -5,6 +5,11 @@ on:
     branches:
       - 'master'
 
+env:
+  # A unique version for each build lets UGS FX find newer nightly builds and the installers upgrade older ones.
+  # Keep it lower than the released versions so that switching from a nightly build to a release is an upgrade.
+  FX_REVISION: 2.0.${{ github.run_number }}
+
 jobs:
   build-and-test:
     if: github.repository_owner == 'winder'
@@ -106,10 +111,12 @@ jobs:
       - uses: ./.github/actions/setup-java-maven
 
       - name: Build
-        run: ./mvnw clean install -DskipTests
+        shell: bash
+        run: ./mvnw clean install -DskipTests -Drevision=${FX_REVISION}
 
       - name: Package Linux
-        run: ./mvnw package -pl ugs-fx -P fx-build-linux-x64
+        shell: bash
+        run: ./mvnw package -pl ugs-fx -P fx-build-linux-x64 -Drevision=${FX_REVISION}
 
       - name: Upload DEB binaries to snapshot release
         uses: xresloader/upload-to-github-release@v1
@@ -117,6 +124,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           file: "ugs-fx/target/installer/ugs-*.deb;ugs-fx/target/installer/ugs-*.rpm"
+          delete_file: "ugs-*-x64.deb;ugs-*-x64.rpm"
           prerelease: true
           tag_name: "nightly"
           overwrite: true
@@ -131,10 +139,12 @@ jobs:
       - uses: ./.github/actions/setup-java-maven
 
       - name: Build
-        run: ./mvnw clean install -DskipTests
+        shell: bash
+        run: ./mvnw clean install -DskipTests -Drevision=${FX_REVISION}
 
       - name: Package Linux
-        run: ./mvnw package -pl ugs-fx -P fx-build-linux-aarch64
+        shell: bash
+        run: ./mvnw package -pl ugs-fx -P fx-build-linux-aarch64 -Drevision=${FX_REVISION}
 
       - name: Upload DEB binaries to snapshot release
         uses: xresloader/upload-to-github-release@v1
@@ -142,6 +152,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           file: "ugs-fx/target/installer/ugs-*.deb;ugs-fx/target/installer/ugs-*.rpm"
+          delete_file: "ugs-*-aarch64.deb;ugs-*-aarch64.rpm"
           prerelease: true
           tag_name: "nightly"
           overwrite: true
@@ -156,10 +167,12 @@ jobs:
       - uses: ./.github/actions/setup-java-maven
 
       - name: Build
-        run: ./mvnw clean install -DskipTests
+        shell: bash
+        run: ./mvnw clean install -DskipTests -Drevision=${FX_REVISION}
 
       - name: Package Linux
-        run: ./mvnw package -pl ugs-fx -P fx-build-macosx-x64
+        shell: bash
+        run: ./mvnw package -pl ugs-fx -P fx-build-macosx-x64 -Drevision=${FX_REVISION}
 
       - name: Upload DMG binaries to snapshot release
         uses: xresloader/upload-to-github-release@v1
@@ -167,6 +180,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           file: "ugs-fx/target/installer/ugs-*.dmg"
+          delete_file: "ugs-*-x64.dmg"
           prerelease: true
           tag_name: "nightly"
           overwrite: true
@@ -181,10 +195,12 @@ jobs:
       - uses: ./.github/actions/setup-java-maven
 
       - name: Build
-        run: ./mvnw clean install -DskipTests
+        shell: bash
+        run: ./mvnw clean install -DskipTests -Drevision=${FX_REVISION}
 
       - name: Package Linux
-        run: ./mvnw package -pl ugs-fx -P fx-build-macosx-aarch64
+        shell: bash
+        run: ./mvnw package -pl ugs-fx -P fx-build-macosx-aarch64 -Drevision=${FX_REVISION}
 
       - name: Upload DMG binaries to snapshot release
         uses: xresloader/upload-to-github-release@v1
@@ -192,6 +208,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           file: "ugs-fx/target/installer/ugs-*.dmg"
+          delete_file: "ugs-*-aarch64.dmg"
           prerelease: true
           tag_name: "nightly"
           overwrite: true
@@ -205,10 +222,12 @@ jobs:
       - uses: ./.github/actions/setup-java-maven
 
       - name: Build
-        run: ./mvnw clean install -DskipTests
+        shell: bash
+        run: ./mvnw clean install -DskipTests -Drevision=${FX_REVISION}
 
       - name: Package Windows
-        run: ./mvnw package -pl ugs-fx -P fx-build-windows
+        shell: bash
+        run: ./mvnw package -pl ugs-fx -P fx-build-windows -Drevision=${FX_REVISION}
 
       - name: Upload binaries to snapshot release
         uses: xresloader/upload-to-github-release@v1
@@ -216,6 +235,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           file: "ugs-fx/target/installer/ugs-*.exe;ugs-fx/target/installer/ugs-*.msi"
+          delete_file: "ugs-*-x64.exe;ugs-*-x64.msi"
           prerelease: true
           tag_name: "nightly"
           overwrite: true
