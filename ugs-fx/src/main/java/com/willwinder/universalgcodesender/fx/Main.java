@@ -19,6 +19,7 @@
 package com.willwinder.universalgcodesender.fx;
 
 import com.formdev.flatlaf.FlatLightLaf;
+import com.willwinder.universalgcodesender.fx.actions.OpenFileAction;
 import com.willwinder.universalgcodesender.fx.actions.ToggleRightPaneAction;
 import com.willwinder.universalgcodesender.fx.actions.ToggleLeftPaneAction;
 import com.willwinder.universalgcodesender.fx.component.MachinePane;
@@ -45,6 +46,7 @@ import com.willwinder.universalgcodesender.fx.helper.SvgLoader;
 import com.willwinder.universalgcodesender.fx.service.ControllerErrorNotifier;
 import com.willwinder.universalgcodesender.fx.service.JogActionRegistry;
 import com.willwinder.universalgcodesender.fx.interceptor.InterceptorDialogService;
+import com.willwinder.universalgcodesender.fx.service.MacOpenFileHandler;
 import com.willwinder.universalgcodesender.fx.service.MacroActionService;
 import com.willwinder.universalgcodesender.fx.service.ShortcutService;
 import com.willwinder.universalgcodesender.fx.service.ToastService;
@@ -168,6 +170,20 @@ public class Main extends Application {
         } else {
             openDefaultWorkspace();
         }
+
+        // Needs to be last, a file that the application was started with will replace the workspace above
+        MacOpenFileHandler.setFileOpener(file -> openSystemFile(primaryStage, file));
+    }
+
+    private void openSystemFile(Stage primaryStage, File file) {
+        BackendAPI backend = LookupService.lookup(BackendAPI.class);
+        if (backend.isConnected() && !backend.isIdle()) {
+            LOGGER.warning("Can not open " + file + " while the machine is busy");
+            return;
+        }
+
+        primaryStage.toFront();
+        OpenFileAction.openFile(primaryStage, file);
     }
 
     /**
@@ -267,6 +283,7 @@ public class Main extends Application {
     }
 
     public static void main(String[] args) {
+        MacOpenFileHandler.register();
         launch(Main.class, args);
     }
 }
