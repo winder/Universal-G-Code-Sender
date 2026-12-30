@@ -25,7 +25,8 @@ if exist "%JAVA_HOME%\" (
     if not exist .jdks mkdir .jdks
     curl -fL -o %ZIP% https://cdn.azul.com/zulu/bin/%ZIP% || exit /b 1
     rem Expand-Archive is broken on some PowerShell versions, tar ships with Windows 10+
-    tar -xf %ZIP% -C .jdks || exit /b 1
+    rem Git Bash puts GNU tar first in the path and it can not extract zip files, so use the one from Windows
+    "%SystemRoot%\System32\tar.exe" -xf %ZIP% -C .jdks || exit /b 1
 )
 
 if not exist "%JAVA_HOME%\bin\jpackage.exe" (
