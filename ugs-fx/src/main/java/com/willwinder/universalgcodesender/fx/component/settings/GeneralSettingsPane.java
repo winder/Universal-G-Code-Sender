@@ -53,11 +53,18 @@ public class GeneralSettingsPane extends VBox {
         addLanguageSection();
         addToolbarSection();
         addToolChangeSection();
+        addUpdateSection();
+    }
+
+    private void addUpdateSection() {
+        SwitchButton checkForUpdates = new SwitchButton();
+        checkForUpdates.selectedProperty().bindBidirectional(Settings.getInstance().checkForUpdatesOnStartupProperty());
+        settings.getChildren().add(new SettingsRow(Localization.getString("settings.checkForUpdates"), Localization.getString("settings.checkForUpdates.tooltip"), checkForUpdates));
     }
 
     private void addToolChangeSection() {
         SwitchButton handleToolChanges = new SwitchButton(backend.getSettings().isHandleToolChanges());
-        handleToolChanges.selectedProperty().addListener((observable, oldValue, newValue) -> backend.getSettings().setHandleToolChanges(newValue));
+        handleToolChanges.selectedProperty().addListener((_, _, newValue) -> backend.getSettings().setHandleToolChanges(newValue));
         settings.getChildren().add(new SettingsRow(Localization.getString("sender.handle-tool-changes"), Localization.getString("settings.handleToolChanges.tooltip"), handleToolChanges));
     }
 
@@ -84,7 +91,7 @@ public class GeneralSettingsPane extends VBox {
         metricRadio.setSelected(backend.getSettings().getPreferredUnits() == UnitUtils.Units.MM);
         imperialRadio.setSelected(backend.getSettings().getPreferredUnits() != UnitUtils.Units.MM);
 
-        unitToggleGroup.selectedToggleProperty().addListener((observable, oldValue, newValue) -> {
+        unitToggleGroup.selectedToggleProperty().addListener((_, _, newValue) -> {
             if (newValue == metricRadio) {
                 backend.getSettings().setPreferredUnits(UnitUtils.Units.MM);
             } else {
@@ -104,7 +111,7 @@ public class GeneralSettingsPane extends VBox {
                 .findFirst()
                 .ifPresent(language -> languageComboBox.getSelectionModel().select(language));
 
-        languageComboBox.valueProperty().addListener((observable, oldValue, newValue) ->
+        languageComboBox.valueProperty().addListener((_, _, newValue) ->
                 backend.getSettings().setLanguage(newValue.getLanguageCode()));
         settings.getChildren().add(new SettingsRow(Localization.getString("settings.language"), languageComboBox));
     }

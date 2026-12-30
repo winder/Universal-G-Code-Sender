@@ -24,6 +24,8 @@ import com.willwinder.universalgcodesender.fx.helper.SvgLoader;
 import com.willwinder.universalgcodesender.fx.model.ScreenSize;
 import com.willwinder.universalgcodesender.fx.service.InMemoryLogHandler;
 import com.willwinder.universalgcodesender.fx.service.VisualizerService;
+import com.willwinder.universalgcodesender.fx.service.update.UpdateNotifier;
+import com.willwinder.universalgcodesender.fx.service.update.UpdateStatus;
 import com.willwinder.universalgcodesender.i18n.Localization;
 import com.willwinder.universalgcodesender.utils.Version;
 import com.willwinder.universalgcodesender.fx.helper.WindowHelper;
@@ -34,6 +36,7 @@ import javafx.beans.property.ReadOnlyStringProperty;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.geometry.Rectangle2D;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Hyperlink;
@@ -147,9 +150,37 @@ public class AboutStage extends Stage {
         Label licenseLabel = new Label(Localization.getString("about.license"));
         licenseLabel.setWrapText(true);
 
-        VBox aboutPane = new VBox(20, header, details, websiteBox, licenseLabel);
+        VBox aboutPane = new VBox(20, header, createUpdateBox(), details, websiteBox, licenseLabel);
         aboutPane.setPadding(new Insets(20));
         return aboutPane;
+    }
+
+    private HBox createUpdateBox() {
+        Button checkButton = new Button(Localization.getString("actions.checkForUpdates"));
+        HBox statusBox = new HBox();
+        statusBox.setAlignment(Pos.CENTER_LEFT);
+        checkButton.setOnAction(_ -> {
+            checkButton.setDisable(true);
+            statusBox.getChildren().setAll(new Label(Localization.getString("update.checking")));
+            UpdateNotifier.check(status -> {
+                checkButton.setDisable(false);
+                statusBox.getChildren().setAll(createUpdateStatusNode(status));
+            });
+        });
+
+        HBox updateBox = new HBox(16, checkButton, statusBox);
+        updateBox.setAlignment(Pos.CENTER_LEFT);
+        return updateBox;
+    }
+
+    private Node createUpdateStatusNode(UpdateStatus status) {
+        if (status.update().isEmpty()) {
+            return new Label(status.message());
+        }
+
+        Hyperlink downloadLink = new Hyperlink(status.message());
+        downloadLink.setOnAction(_ -> BrowserHelper.open(status.update().get().downloadUrl()));
+        return downloadLink;
     }
 
     private ImageView createLogo() {

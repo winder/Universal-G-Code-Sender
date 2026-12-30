@@ -24,12 +24,12 @@ public class Version {
      * @return true if it is a nightly build
      */
     public static boolean isNightlyBuild() {
-        return VERSION.contains("-SNAPSHOT");
+        return getVersion().contains("-SNAPSHOT");
     }
 
     /**
      * Returns the version as a string.
-     *
+     * <p>
      * If it is a snapshot/nightly build it will include a build date: "2.0.6-SNAPSHOT / 2020-10-06"
      * If it is a release build it will only include the version: "2.0.6"
      *

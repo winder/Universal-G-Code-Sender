@@ -35,7 +35,7 @@
   </developers>
 
   <properties>
-    <revision>2.0</revision>
+    <revision>2.1</revision>
     <changelist>-SNAPSHOT</changelist>
 
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
