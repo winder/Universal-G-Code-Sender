@@ -78,11 +78,18 @@ public class OpenFileAction extends BaseAction {
             return;
         }
 
+        openFile(window, selectedFile);
+    }
+
+    /**
+     * Opens the file as a workspace, or imports it to a design if it is a format that the designer reads
+     */
+    public static void openFile(Window window, File file) {
         try {
-            if (isImportedFile(selectedFile)) {
-                importToDesign(window, selectedFile);
+            if (isImportedFile(file)) {
+                importToDesign(window, file);
             } else {
-                WorkspaceManager.getInstance().open(selectedFile);
+                WorkspaceManager.getInstance().open(file);
             }
         } catch (Exception e) {
             throw new RuntimeException(e);
