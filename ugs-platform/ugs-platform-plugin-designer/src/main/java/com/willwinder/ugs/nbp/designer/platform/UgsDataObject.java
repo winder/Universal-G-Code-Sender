@@ -51,7 +51,7 @@ public class UgsDataObject extends MultiDataObject {
         CookieSet cookies = getCookieSet();
         cookies.add(new UgsCloseCookie(this));
         cookies.add(new UgsOpenSupport(getPrimaryEntry()));
-        cookies.add(new UgsSaveAsCookie());
+        cookies.add(new UgsSaveAsCookie(this));
 
         // If this is a temporary new file
         if (pf.getAttribute(ATTRIBUTE_TEMPORARY) != null) {
