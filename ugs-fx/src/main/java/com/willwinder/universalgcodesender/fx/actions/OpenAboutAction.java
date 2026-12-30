@@ -30,9 +30,6 @@ public class OpenAboutAction extends BaseAction {
 
     public OpenAboutAction() {
         super(Localization.getString("actions.openAbout"), Localization.getString("actions.openAbout"), Localization.getString("actions.category.help"), ICON_BASE);
-        setMenuVisible(true);
-        // A high order keeps the help menu as the last top level menu
-        setMenuOrder(1000);
     }
 
     @Override

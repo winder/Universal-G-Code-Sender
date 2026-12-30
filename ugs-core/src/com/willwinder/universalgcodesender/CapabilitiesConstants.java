@@ -18,6 +18,12 @@
  */
 package com.willwinder.universalgcodesender;
 
+import java.lang.reflect.Field;
+import java.util.Arrays;
+import java.util.SortedSet;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
+
 /**
  * Constants for defining capabilities that a controller may support. The constants
  * may be added to a {@link Capabilities} object.
@@ -63,11 +69,12 @@ public class CapabilitiesConstants {
     /**
      * A key for identifying if the hardware have support for motor wiring
      */
-    public static final String MOTOR_WIRING = "MOTOR_WIRING";    
+    public static final String MOTOR_WIRING = "MOTOR_WIRING";
+
     /**
      * A key for identifying if the hardware have support for Config Persistence
      */
-    public static final String CONFIG_PERSISTANCE = "CONFIG_PERSISTANCE";  
+    public static final String CONFIG_PERSISTANCE = "CONFIG_PERSISTENCE";  
     
     /**
      * A key for identifying if the hardware have support for Advanced Homing
@@ -105,16 +112,16 @@ public class CapabilitiesConstants {
      */
     public static final String OPEN_DOOR = "OPEN_DOOR";
 
-    public static final String X_AXIS = "X_AXIS";
-    public static final String Y_AXIS = "Y_AXIS";
-    public static final String Z_AXIS = "Z_AXIS";
-    public static final String A_AXIS = "A_AXIS";
-    public static final String B_AXIS = "B_AXIS";
-    public static final String C_AXIS = "C_AXIS";
+    public static final String X_AXIS = "AXIS_X";
+    public static final String Y_AXIS = "AXIS_Y";
+    public static final String Z_AXIS = "AXIS_Z";
+    public static final String A_AXIS = "AXIS_A";
+    public static final String B_AXIS = "AXIS_B";
+    public static final String C_AXIS = "AXIS_C";
 
-    public static final String DUAL_X_AXIS = "DUAL_X_AXIS";
-    public static final String DUAL_Y_AXIS = "DUAL_Y_AXIS";
-    public static final String DUAL_Z_AXIS = "DUAL_Z_AXIS";
+    public static final String DUAL_X_AXIS = "AXIS_X_DUAL";
+    public static final String DUAL_Y_AXIS = "AXIS_Y_DUAL";
+    public static final String DUAL_Z_AXIS = "AXIS_Z_DUAL";
 
     /**
      * A key for identifying if the firmware supports handling the device file system
@@ -146,4 +153,28 @@ public class CapabilitiesConstants {
      * Does the controller support reporting the controllers current spindle speed
      */
     public static final String REPORT_SPINDLE_SPEED = "REPORT_SPINDLE_SPEED";
+
+    private CapabilitiesConstants() {
+    }
+
+    /**
+     * Returns all the generic capabilities defined in this class. A controller may have more
+     * capabilities of its own.
+     *
+     * @return a sorted set with the keys of the capabilities
+     */
+    public static SortedSet<String> getAll() {
+        return Arrays.stream(CapabilitiesConstants.class.getFields())
+                .filter(field -> field.getType() == String.class)
+                .map(CapabilitiesConstants::getValue)
+                .collect(Collectors.toCollection(TreeSet::new));
+    }
+
+    private static String getValue(Field field) {
+        try {
+            return (String) field.get(null);
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException("Could not read the capability " + field.getName(), e);
+        }
+    }
 }

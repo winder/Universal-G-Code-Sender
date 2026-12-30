@@ -21,6 +21,8 @@ package com.willwinder.universalgcodesender;
 import com.willwinder.universalgcodesender.model.Axis;
 
 import java.util.Set;
+import java.util.SortedSet;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -66,6 +68,15 @@ public class Capabilities {
      */
     public void removeCapability(String capability) {
         capabilities.remove(capability);
+    }
+
+    /**
+     * Returns the keys of all available capabilities
+     *
+     * @return a sorted snapshot of the capabilities
+     */
+    public SortedSet<String> getAll() {
+        return new TreeSet<>(capabilities);
     }
 
     /**

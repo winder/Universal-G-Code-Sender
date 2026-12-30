@@ -27,6 +27,7 @@ import com.willwinder.universalgcodesender.fx.actions.DesignRedoAction;
 import com.willwinder.universalgcodesender.fx.actions.DesignUndoAction;
 import com.willwinder.universalgcodesender.fx.actions.HomingAction;
 import com.willwinder.universalgcodesender.fx.actions.NewDesignAction;
+import com.willwinder.universalgcodesender.fx.actions.OpenAboutAction;
 import com.willwinder.universalgcodesender.fx.actions.OpenFileAction;
 import com.willwinder.universalgcodesender.fx.actions.OpenSettingsAction;
 import com.willwinder.universalgcodesender.fx.actions.PauseAction;
@@ -94,6 +95,7 @@ public class ToolBarMenu extends VBox {
         children.add(spacer);
 
         createButton(OpenSettingsAction.class).ifPresent(children::add);
+        createButton(OpenAboutAction.class).ifPresent(children::add);
 
         ToolBar toolBar = new ToolBar();
         toolBar.getItems().addAll(children);

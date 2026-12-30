@@ -35,3 +35,8 @@
 .job-progress-text {
     -fx-font-weight: bold;
 }
+
+.overrides-pane {
+    -fx-border-color: transparent transparent transparent -ugs-border-color;
+    -fx-padding: 0 0 0 16;
+}
