@@ -7,7 +7,10 @@ import com.willwinder.universalgcodesender.model.UnitUtils;
 import com.willwinder.universalgcodesender.model.UnitValue;
 import com.willwinder.universalgcodesender.model.events.SettingChangedEvent;
 import com.willwinder.universalgcodesender.services.LookupService;
+import com.willwinder.universalgcodesender.fx.component.OverrideSlider;
+import com.willwinder.universalgcodesender.i18n.Localization;
 import com.willwinder.universalgcodesender.listeners.ControllerState;
+import com.willwinder.universalgcodesender.listeners.OverridePercents;
 import com.willwinder.universalgcodesender.model.Axis;
 import com.willwinder.universalgcodesender.model.BackendAPI;
 import com.willwinder.universalgcodesender.model.Position;
@@ -16,12 +19,14 @@ import com.willwinder.universalgcodesender.model.events.ControllerStatusEvent;
 import com.willwinder.universalgcodesender.utils.GUIHelpers;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
+import javafx.geometry.Orientation;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Priority;
 import javafx.scene.text.Font;
 
 import java.util.EnumMap;
+import java.util.List;
 import java.text.DecimalFormat;
 import java.util.Map;
 import java.util.Objects;
@@ -62,12 +67,18 @@ public class MachineStatusPane extends GridPane {
 
         feedRate = new HighlightableLabel("0", feedRateIcon);
         spindleSpeed = new HighlightableLabel("0", spindleSpeedIcon);
+        OverridePopup feedPopup = new OverridePopup(Localization.getString("overrides.feed"), OverrideSlider.forFeed(Orientation.HORIZONTAL));
+        feedRate.setOnClicked(() -> feedPopup.showBelow(feedRate));
+        OverridePopup spindlePopup = new OverridePopup(Localization.getString("overrides.spindle"), OverrideSlider.forSpindle(Orientation.HORIZONTAL));
+        spindleSpeed.setOnClicked(() -> spindlePopup.showBelow(spindleSpeed));
         add(feedRate, 0, row);
         add(spindleSpeed, 1, row);
 
         Settings.getInstance().showMachinePositionProperty().addListener((_, _, _) -> invalidateHeights());
         feedRate.visibleProperty().addListener((_, _, _) -> invalidateHeights());
         spindleSpeed.visibleProperty().addListener((_, _, _) -> invalidateHeights());
+        feedRate.overriddenProperty().addListener((_, _, _) -> invalidateHeights());
+        spindleSpeed.overriddenProperty().addListener((_, _, _) -> invalidateHeights());
 
         updateState();
     }
@@ -238,6 +249,12 @@ public class MachineStatusPane extends GridPane {
                 label.setDisable(controllerState != ControllerState.IDLE);
             });
 
+            OverridePercents overrides = Optional.ofNullable(backend.getController())
+                    .map(c -> c.getControllerStatus().getOverrides())
+                    .orElse(OverridePercents.EMTPY_OVERRIDE_PERCENTS);
+            feedRate.setOverridePercent(overrides.feed());
+            spindleSpeed.setOverridePercent(overrides.spindle());
+
             if (backend.getController() == null) return;
             feedRate.setVisible(backend.getController().getCapabilities().hasCapability(CapabilitiesConstants.REPORT_FEED_RATE));
             feedRate.setText(String.format("%d", Math.round(feedSpeedWithUnit.convertTo(preferredUnits == UnitUtils.Units.MM ? Unit.MM_PER_MINUTE : Unit.INCHES_PER_MINUTE).doubleValue())));
@@ -245,8 +262,12 @@ public class MachineStatusPane extends GridPane {
             spindleSpeed.setText(String.format("%d", Math.round(backend.getController().getControllerStatus().getSpindleSpeed())));
         });
 
-        setDisabled(controllerState != ControllerState.IDLE);
-        feedRate.setDisable(controllerState != ControllerState.IDLE);
-        spindleSpeed.setDisable(controllerState != ControllerState.IDLE);
+        // The overrides can also be adjusted while a program is running
+        boolean canOverride = backend.isConnected() && backend.getController().getOverrideManager().isAvailable();
+        for (HighlightableLabel label : List.of(feedRate, spindleSpeed)) {
+            label.setClickable(canOverride);
+            label.setDimmed(controllerState != ControllerState.IDLE);
+            label.setDisable(!canOverride && controllerState != ControllerState.IDLE);
+        }
     }
 }

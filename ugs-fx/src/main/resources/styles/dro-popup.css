@@ -1,9 +1,9 @@
-.work-coordinate-popup-root {
+.dro-popup-root {
     -fx-background-color: transparent;
     -fx-padding: 0;
 }
 
-.work-coordinate-popup-arrow {
+.dro-popup-arrow {
     -fx-pref-width: 12px;
     -fx-min-width: 12px;
     -fx-max-width: 12px;
@@ -17,7 +17,7 @@
     -fx-translate-x: 50px;
 }
 
-.work-coordinate-popup {
+.dro-popup {
     -fx-background-color: -fx-background;
     -fx-background-radius: 10px;
     -fx-padding: 10px;
@@ -28,11 +28,11 @@
     -fx-border-radius: 8px;
 }
 
-.work-coordinate-popup-title {
+.dro-popup-title {
     -fx-font-weight: bold;
 }
 
-.work-coordinate-popup-field {
+.dro-popup-field {
     -fx-font-family: "DJB Get Digital";
     -fx-font-size: 1.6em;
     -fx-background-color: #353A40;
@@ -45,7 +45,7 @@
     -fx-padding: 6px 8px;
 }
 
-.work-coordinate-popup-button {
+.dro-popup-button {
     -fx-wrap-text: false;
     -fx-font-weight: bold;
     -fx-background-radius: 6px;

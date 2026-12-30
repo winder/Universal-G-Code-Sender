@@ -85,7 +85,8 @@ public class JobControlsDrawer extends Drawer {
                 createProgressSection(),
                 createControlSection()
         );
-        getChildren().add(vBox);
+        HBox.setHgrow(vBox, Priority.ALWAYS);
+        getChildren().add(new HBox(16, vBox, new OverridesPane()));
     }
 
     private HBox createFileSection() {

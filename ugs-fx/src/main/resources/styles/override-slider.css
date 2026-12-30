@@ -1,0 +1,16 @@
+.override-value {
+    -fx-font-weight: bold;
+}
+
+.override-value:overridden {
+    -fx-text-fill: #c25e00;
+}
+
+.override-slider.vertical {
+    -fx-min-width: 48;
+    -fx-pref-width: 48;
+}
+
+.override-reset-button {
+    -fx-padding: 2 6;
+}

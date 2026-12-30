@@ -66,6 +66,8 @@
 
 .axis-label:disabled .label,
 .highlightable-label:disabled .label,
+.highlightable-label:dimmed .label,
+.highlightable-label:dimmed .icon,
 .highlightable-label:disabled .icon {;
     -fx-opacity: 0.75;
 }
@@ -90,6 +92,21 @@
     -fx-opacity: 1;
     -fx-text-fill: #00E200;
     -fx-fill: #00E200;
+}
+
+/* The highlight class outranks the pseudo class, so it is repeated to keep the color while flashing */
+.highlightable-label:overridden .icon,
+.highlightable-label.highlight:overridden .icon {
+    -fx-opacity: 1;
+    -fx-fill: #ff970b;
+}
+
+.highlightable-label:overridden .override-percent,
+.highlightable-label.highlight:overridden .override-percent {
+    -fx-opacity: 1;
+    -fx-font-family: "System";
+    -fx-font-size: 10px;
+    -fx-text-fill: #ff970b;
 }
 
 .axis-label .machine-coordinate {
