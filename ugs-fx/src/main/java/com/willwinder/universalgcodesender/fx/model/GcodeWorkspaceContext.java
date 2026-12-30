@@ -52,6 +52,21 @@ public class GcodeWorkspaceContext extends WorkspaceContext {
 
         Position min = stats.getMin();
         Position max = stats.getMax();
-        return Optional.of(new WorkspaceBounds(min.getX(), min.getY(), max.getX(), max.getY()));
+        boolean hasX = hasExtent(min.getX(), max.getX());
+        boolean hasY = hasExtent(min.getY(), max.getY());
+        if (!hasX && !hasY) {
+            return Optional.empty();
+        }
+        return Optional.of(new WorkspaceBounds(
+                hasX ? min.getX() : 0,
+                hasY ? min.getY() : 0,
+                hasX ? max.getX() : 0,
+                hasY ? max.getY() : 0));
+    }
+
+    // The stats start out with the minimum above the maximum, and an axis the program never moves
+    // is left that way
+    private static boolean hasExtent(double min, double max) {
+        return min <= max;
     }
 }
