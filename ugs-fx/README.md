@@ -148,8 +148,8 @@ The macOS packages are only signed when these environment variables are set, oth
 | `MACOS_NOTARY_KEY_ID` | The ID of the API key |
 | `MACOS_NOTARY_ISSUER` | The issuer ID of the API key |
 
-The release workflow reads them from repository secrets with the same names, except that the secret
-`MACOS_NOTARY_KEY` holds the content of the `.p8` file. It also needs `MACOS_CERTIFICATE`, the certificate and its
+The release and nightly workflows read them from repository secrets with the same names, except that the secret
+`MACOS_NOTARY_KEY` holds the content of the `.p8` file. They also need `MACOS_CERTIFICATE`, the certificate and its
 private key as a base64 encoded `.p12`, and `MACOS_CERTIFICATE_PASSWORD`.
 
 ## Icons
