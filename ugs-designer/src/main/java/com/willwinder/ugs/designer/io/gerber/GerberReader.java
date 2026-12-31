@@ -74,6 +74,13 @@ public final class GerberReader implements DesignReader {
      */
     private static final double CENTER_LINE_THRESHOLD_MM = 0.1;
 
+    /**
+     * The operation codes, some programs write them without the leading zero
+     */
+    private static final Pattern DRAW_PATTERN = Pattern.compile("D0?1(?!\\d)");
+    private static final Pattern MOVE_PATTERN = Pattern.compile("D0?2(?!\\d)");
+    private static final Pattern FLASH_PATTERN = Pattern.compile("D0?3(?!\\d)");
+
     private final State state = new State();
     private final boolean importDrillHoles;
 
@@ -242,13 +249,14 @@ public final class GerberReader implements DesignReader {
             return;
         }
 
-        // 2️⃣ Macro apertures
-        Matcher macro = Pattern.compile("%ADD(\\d+)([A-Za-z0-9_]+),(.+)\\*%").matcher(line);
+        // 2️⃣ Macro apertures, the parameters are optional
+        Matcher macro = Pattern.compile("%ADD(\\d+)([A-Za-z0-9_]+)(?:,(.+))?\\*%").matcher(line);
 
         if (macro.matches()) {
             String code = "D" + macro.group(1);
             String macroName = macro.group(2);
-            double[] params = Arrays.stream(macro.group(3).split("X")).mapToDouble(Double::parseDouble).map(this::scaleToMM).toArray();
+            double[] params = macro.group(3) == null ? new double[0] :
+                    Arrays.stream(macro.group(3).split("X")).mapToDouble(Double::parseDouble).map(this::scaleToMM).toArray();
 
             Macro am = state.getMacros().get(macroName);
             if (am == null) {
@@ -419,6 +427,9 @@ public final class GerberReader implements DesignReader {
     }
 
     private void parseStandard(String block) {
+        // The text of a comment can look like a command
+        if (block.startsWith("G04")) return;
+
         if (block.contains("G36")) {
             state.setInRegion(true);
             state.getRegionPoints().clear();
@@ -452,14 +463,14 @@ public final class GerberReader implements DesignReader {
         if (nx != null) state.setX(nx);
         if (ny != null) state.setY(ny);
 
-        if (block.contains("D02")) {
+        if (MOVE_PATTERN.matcher(block).find()) {
             if (state.isInRegion() && state.getRegionPoints().isEmpty()) {
                 state.getRegionPoints().add(new Point2D.Double(state.getX(), state.getY()));
             }
             return;
         }
 
-        if (block.contains("D01")) {
+        if (DRAW_PATTERN.matcher(block).find()) {
             if (state.isInRegion()) {
                 state.getRegionPoints().add(new Point2D.Double(state.getX(), state.getY()));
             } else {
@@ -467,7 +478,7 @@ public final class GerberReader implements DesignReader {
             }
         }
 
-        if (block.contains("D03")) {
+        if (FLASH_PATTERN.matcher(block).find()) {
             flash(state.getX(), state.getY());
         }
     }
@@ -477,7 +488,7 @@ public final class GerberReader implements DesignReader {
     }
 
     private void draw(double x1, double y1, double x2, double y2, Double i, Double j) {
-        if (state.getCurrentAperture() == null) return;
+        if (state.getCurrentAperture() == null || state.getCurrentAperture().params().length == 0) return;
 
         Shape shape;
 
@@ -573,6 +584,9 @@ public final class GerberReader implements DesignReader {
                     LOGGER.warning("Invalid polygon primitive parameter count");
                     return;
                 }
+
+                // A polygon with less than three vertices has no area
+                if (n < 3) continue;
 
                 double[] vx = new double[n];
                 double[] vy = new double[n];
