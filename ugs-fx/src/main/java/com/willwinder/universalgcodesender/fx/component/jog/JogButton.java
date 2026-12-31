@@ -19,6 +19,7 @@
 package com.willwinder.universalgcodesender.fx.component.jog;
 
 import com.willwinder.universalgcodesender.fx.actions.Action;
+import com.willwinder.universalgcodesender.fx.control.ShortcutPressedFeedback;
 import com.willwinder.universalgcodesender.fx.helper.Colors;
 import com.willwinder.universalgcodesender.fx.helper.SvgLoader;
 import com.willwinder.universalgcodesender.fx.service.JogActionRegistry;
@@ -34,7 +35,10 @@ public class JogButton extends Button {
 
     public JogButton(JogButtonEnum button) {
         super(button.getLabel(), SvgLoader.loadImageIcon(button.getIconUrl(), ICON_SIZE, Colors.BLACKISH).orElse(null));
-        JogActionRegistry.getInstance().getAction(button).ifPresent(action -> this.action = action);
+        JogActionRegistry.getInstance().getAction(button).ifPresent(action -> {
+            this.action = action;
+            ShortcutPressedFeedback.install(this, action);
+        });
         setOnMousePressed(this::onAction);
         setOnMouseReleased(this::onAction);
         setContentDisplay(button.getContentDisplay());

@@ -50,6 +50,7 @@ public class ActionButton extends Button {
         setShowText(showText);
 
         setTooltip(ActionTooltip.create(action));
+        ShortcutPressedFeedback.install(this, action);
     }
 
     public void setShowText(boolean show) {

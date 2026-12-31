@@ -19,6 +19,7 @@
 package com.willwinder.universalgcodesender.fx.component.jog;
 
 import com.willwinder.universalgcodesender.fx.actions.BaseAction;
+import com.willwinder.universalgcodesender.fx.actions.ContinuousAction;
 import static com.willwinder.universalgcodesender.fx.actions.LongPressMouseEventProxy.MOUSE_LONG_PRESSED;
 import static com.willwinder.universalgcodesender.fx.actions.LongPressMouseEventProxy.MOUSE_LONG_RELEASE;
 import com.willwinder.universalgcodesender.services.LookupService;
@@ -31,22 +32,40 @@ import com.willwinder.universalgcodesender.utils.ContinuousJogWorker;
 import javafx.event.ActionEvent;
 import javafx.scene.input.MouseEvent;
 
-public class JogAction extends BaseAction {
-    private final JogButtonEnum jogButtonEnum;
-    private static ContinuousJogWorker continuousJogWorker;
-    private static JogService jogService;
+public class JogAction extends BaseAction implements ContinuousAction {
+    // Shared by all jog actions
+    private static ContinuousJogWorker sharedJogWorker;
+    private static JogService sharedJogService;
 
+    private final JogButtonEnum jogButtonEnum;
+    private final BackendAPI backend;
+    private final JogService jogService;
+    private final ContinuousJogWorker continuousJogWorker;
 
     public JogAction(JogButtonEnum jogButtonEnum) {
+        this(jogButtonEnum, LookupService.lookup(BackendAPI.class), getSharedJogService(), getSharedJogWorker());
+    }
+
+    JogAction(JogButtonEnum jogButtonEnum, BackendAPI backend, JogService jogService, ContinuousJogWorker continuousJogWorker) {
         super(jogButtonEnum.getLabel(), jogButtonEnum.getTitle(), Localization.getString("actions.category.jogging"), jogButtonEnum.getIconUrl());
         this.jogButtonEnum = jogButtonEnum;
+        this.backend = backend;
+        this.jogService = jogService;
+        this.continuousJogWorker = continuousJogWorker;
+    }
 
-        // Load an instance of the continuous jog worker for all actions to share
-        if (continuousJogWorker == null) {
-            BackendAPI backend = LookupService.lookup(BackendAPI.class);
-            jogService = new JogService(backend);
-            continuousJogWorker = new ContinuousJogWorker(backend, jogService);
+    private static JogService getSharedJogService() {
+        if (sharedJogService == null) {
+            sharedJogService = new JogService(LookupService.lookup(BackendAPI.class));
         }
+        return sharedJogService;
+    }
+
+    private static ContinuousJogWorker getSharedJogWorker() {
+        if (sharedJogWorker == null) {
+            sharedJogWorker = new ContinuousJogWorker(LookupService.lookup(BackendAPI.class), getSharedJogService());
+        }
+        return sharedJogWorker;
     }
 
     @Override
@@ -57,6 +76,7 @@ public class JogAction extends BaseAction {
     @Override
     public void handleAction(ActionEvent event) {
         if (jogButtonEnum == JogButtonEnum.BUTTON_CANCEL) {
+            continuousJogWorker.stop();
             jogService.cancelJog();
             return;
         }
@@ -96,10 +116,36 @@ public class JogAction extends BaseAction {
     }
 
     @Override
+    public boolean isContinuous() {
+        return jogButtonEnum != JogButtonEnum.BUTTON_CANCEL
+                && backend.isConnected()
+                && backend.getController().getCapabilities().hasContinuousJogging();
+    }
+
+    @Override
+    public void activate() {
+        // Unlike the jog buttons, the shortcuts are not disabled when the machine can't be jogged
+        if (jogService.canJog()) {
+            startContinuousJog();
+        }
+    }
+
+    @Override
+    public void deactivate() {
+        continuousJogWorker.stop();
+    }
+
+    private void startContinuousJog() {
+        continuousJogWorker.setDirection(jogButtonEnum.getX(), jogButtonEnum.getY(), jogButtonEnum.getZ(), jogButtonEnum.getA(), jogButtonEnum.getB(), jogButtonEnum.getC());
+        continuousJogWorker.start();
+    }
+
+    @Override
     public void handleMouseEvent(MouseEvent mouseEvent) {
         if (mouseEvent.getEventType() == MOUSE_LONG_PRESSED) {
-            continuousJogWorker.setDirection(jogButtonEnum.getX(), jogButtonEnum.getY(), jogButtonEnum.getZ(), jogButtonEnum.getA(), jogButtonEnum.getB(), jogButtonEnum.getC());
-            continuousJogWorker.start();
+            if (isContinuous()) {
+                startContinuousJog();
+            }
         } else if (continuousJogWorker.isWorking() && (mouseEvent.getEventType() == MouseEvent.MOUSE_RELEASED || mouseEvent.getEventType() == MOUSE_LONG_RELEASE)) {
             continuousJogWorker.stop();
         } else if (mouseEvent.getEventType() == MouseEvent.MOUSE_PRESSED) {

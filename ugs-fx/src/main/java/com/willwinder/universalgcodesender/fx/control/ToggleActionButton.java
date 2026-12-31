@@ -46,6 +46,7 @@ public class ToggleActionButton extends ToggleButton {
         setSelected(action.selectedProperty().get());
 
         setTooltip(ActionTooltip.create(action));
+        ShortcutPressedFeedback.install(this, action);
     }
 
     public void setShowText(boolean show) {
