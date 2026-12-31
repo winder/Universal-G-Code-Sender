@@ -360,6 +360,82 @@ public class GerberReaderTest {
                 """, 0, 0, 12, 10);
     }
 
+    @Test
+    public void readOperationsWithoutLeadingZero() {
+        assertCopperBounds("""
+                %ADD10C,1.0*%
+                %ADD11R,2.0X4.0*%
+                D10*
+                X0Y0D2*
+                X10000000D1*
+                D11*
+                X20000000Y0D3*
+                """, -0.5, -2, 21.5, 4);
+    }
+
+    @Test
+    public void readRegionWithoutLeadingZero() {
+        assertCopperBounds("""
+                G36*
+                X1000000Y2000000D2*
+                X4000000D1*
+                Y7000000D1*
+                X1000000D1*
+                Y2000000D1*
+                G37*
+                """, 1, 2, 3, 5);
+    }
+
+    @Test
+    public void readMacroWithoutParameters() {
+        assertCopperBounds("""
+                %AMOUTLINE0*
+                4,1,4,
+                -1.0,-2.0,
+                1.0,-2.0,
+                1.0,2.0,
+                -1.0,2.0,
+                -1.0,-2.0,
+                0*%
+                %ADD10C,0.5*%
+                %ADD11OUTLINE0*%
+                D10*
+                D11*
+                X10000000Y20000000D3*
+                """, 9, 18, 2, 4);
+    }
+
+    @Test
+    public void readMacroWithEmptyPolygonShouldBeIgnored() {
+        assertCopperBounds("""
+                %AMOUTLINE0*
+                4,1,0,
+                0.0,0.5,
+                0*%
+                %ADD10C,1.0*%
+                %ADD11OUTLINE0*%
+                D11*
+                X10000000Y20000000D3*
+                D10*
+                X0Y0D3*
+                """, -0.5, -0.5, 1, 1);
+    }
+
+    @Test
+    public void readCommentWithComponentNamesShouldNotDraw() {
+        assertCopperBounds("""
+                %ADD10C,1.0*%
+                %ADD11C,3.0*%
+                D10*
+                X10000000Y0D03*
+                X20000000Y0D02*
+                G04 #@! TO.P,D1,1*
+                G04 #@! TO.P,D3,1*
+                G04 #@! TO.P,D11,1*
+                X10000000Y0D03*
+                """, 9.5, -0.5, 1, 1);
+    }
+
     /**
      * Flashes the macro at X10 Y20 with a rotation of 90 degrees
      */
@@ -373,6 +449,16 @@ public class GerberReaderTest {
                 X10000000Y20000000D03*
                 M02*
                 """.formatted(units, macro);
+        Design design = new GerberReader().read(IOUtils.toInputStream(data, StandardCharsets.UTF_8)).orElseThrow();
+        Rectangle2D bounds = design.getEntities().get(0).getBounds();
+        assertEquals(x, bounds.getX(), 0.001);
+        assertEquals(y, bounds.getY(), 0.001);
+        assertEquals(width, bounds.getWidth(), 0.001);
+        assertEquals(height, bounds.getHeight(), 0.001);
+    }
+
+    private static void assertCopperBounds(String operations, double x, double y, double width, double height) {
+        String data = "%FSLAX36Y36*%\n%MOMM*%\n" + operations + "M02*\n";
         Design design = new GerberReader().read(IOUtils.toInputStream(data, StandardCharsets.UTF_8)).orElseThrow();
         Rectangle2D bounds = design.getEntities().get(0).getBounds();
         assertEquals(x, bounds.getX(), 0.001);
