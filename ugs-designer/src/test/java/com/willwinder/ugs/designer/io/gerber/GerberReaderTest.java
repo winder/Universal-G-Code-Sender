@@ -219,6 +219,7 @@ public class GerberReaderTest {
     @Test
     public void readObroundApertureShouldHaveStraightSidesAndRoundEnds() {
         String data = """
+                %MOMM*%
                 %LPD*%
                 %ADD10O,3.0X1.0*%
                 %ADD11O,1.0X3.0*%
