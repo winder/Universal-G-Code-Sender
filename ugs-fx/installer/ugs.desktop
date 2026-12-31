@@ -6,6 +6,6 @@ Exec=/opt/ugs/bin/ugs %F
 Icon=ugs
 Terminal=false
 Type=Application
-Categories=Engineering
+Categories=Science;Engineering;
 MimeType=text/x-gcode
 Keywords=ugs

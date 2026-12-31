@@ -1,0 +1,14 @@
+Description: G-code sender for controlling CNC machines
+ Universal G-code Sender (UGS) is a graphical application for controlling
+ CNC machines such as mills, routers and laser cutters. It connects to the
+ machine controller and streams G-code programs to it.
+ .
+ Features include:
+  * 3D visualization of G-code programs and the tool position
+  * Jogging, homing, probing and work coordinate handling
+  * Feed, spindle and rapid overrides while a job is running
+  * Customizable macros and keyboard shortcuts
+  * A built-in designer for creating toolpaths from drawings
+ .
+ Supports controllers running GRBL, grblHAL, FluidNC, TinyG and
+ Smoothieware.

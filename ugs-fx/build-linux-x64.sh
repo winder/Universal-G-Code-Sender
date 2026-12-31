@@ -113,24 +113,7 @@ $JAVA_HOME/bin/jpackage \
 
 mv target/installer/ugs_*.deb "target/installer/ugs-${APP_VERSION}-x64.deb"
 
-# Repackage using xz instead of zst
-cd target/installer
-dpkg-deb -R "ugs-${APP_VERSION}-x64.deb" ugs-tmp
-
-# Install icons into the icon theme so package managers/desktops can find them
-mkdir -p "ugs-tmp/usr/share/icons/hicolor/256x256/apps"
-mkdir -p "ugs-tmp/usr/share/icons/hicolor/scalable/apps"
-cp "../../installer/ugs.png" "ugs-tmp/usr/share/icons/hicolor/256x256/apps/ugs.png"
-cp "../../installer/ugs.svg" "ugs-tmp/usr/share/icons/hicolor/scalable/apps/ugs.svg"
-
-# Make a dependency override
-sed -i "/^Depends:/c\\Depends: libc6" "ugs-tmp/DEBIAN/control"
-sed -i "/^Maintainer:/c\\Maintainer: Joacim Breiler <joacim@breiler.com>" "ugs-tmp/DEBIAN/control"
-sed -i "/^Description:/c\\Description: Universal G-code Sender" "ugs-tmp/DEBIAN/control"
-rm "ugs-${APP_VERSION}-x64.deb"
-dpkg-deb -Zxz -b ugs-tmp "ugs-${APP_VERSION}-x64.deb"
-rm -r ugs-tmp
-cd ../..
+installer/linux/finalize-deb.sh "target/installer/ugs-${APP_VERSION}-x64.deb"
 
 $JAVA_HOME/bin/jpackage \
   --type rpm \
