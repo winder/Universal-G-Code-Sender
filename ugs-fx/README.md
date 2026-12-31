@@ -137,6 +137,21 @@ When running from Maven rather than from a native build, install MoltenVK (the V
 `brew install molten-vk`) and it will be found in the usual locations. `-Dugs.vulkan.library`
 overrides the search with an explicit path on any platform.
 
+#### Signing
+
+The macOS packages are only signed when these environment variables are set, otherwise they are built unsigned:
+
+| Variable | Value |
+|---|---|
+| `MACOS_SIGN_IDENTITY` | Full name of the certificate in the keychain, `Developer ID Application: Name (TEAMID)` |
+| `MACOS_NOTARY_KEY` | Path to the App Store Connect API key (`.p8`) |
+| `MACOS_NOTARY_KEY_ID` | The ID of the API key |
+| `MACOS_NOTARY_ISSUER` | The issuer ID of the API key |
+
+The release and nightly workflows read them from repository secrets with the same names, except that the secret
+`MACOS_NOTARY_KEY` holds the content of the `.p8` file. They also need `MACOS_CERTIFICATE`, the certificate and its
+private key as a base64 encoded `.p12`, and `MACOS_CERTIFICATE_PASSWORD`.
+
 ## Icons
 
 Whenever a new icon is needed, look at the filled Phosphor icons:

@@ -1,5 +1,6 @@
 package com.willwinder.universalgcodesender.utils;
 
+import com.willwinder.universalgcodesender.i18n.Localization;
 import org.junit.Test;
 
 import java.text.DecimalFormat;
@@ -18,7 +19,7 @@ public class ThreadLocalNumberFormatTest {
         AtomicInteger createdDelegates = new AtomicInteger();
         ThreadLocalNumberFormat numberFormat = new ThreadLocalNumberFormat(() -> {
             createdDelegates.incrementAndGet();
-            return new DecimalFormat("#.###");
+            return new DecimalFormat("#.###", Localization.dfs);
         });
 
         numberFormat.format(1.5);
@@ -30,7 +31,7 @@ public class ThreadLocalNumberFormatTest {
 
     @Test
     public void format_shouldFormatUsingTheSuppliedNumberFormat() {
-        NumberFormat numberFormat = new ThreadLocalNumberFormat(() -> new DecimalFormat("#.###"));
+        NumberFormat numberFormat = new ThreadLocalNumberFormat(() -> new DecimalFormat("#.###", Localization.dfs));
 
         String result = numberFormat.format(2.34567);
 
@@ -39,7 +40,7 @@ public class ThreadLocalNumberFormatTest {
 
     @Test
     public void parse_shouldParseUsingTheSuppliedNumberFormat() throws Exception {
-        NumberFormat numberFormat = new ThreadLocalNumberFormat(() -> new DecimalFormat("#.###"));
+        NumberFormat numberFormat = new ThreadLocalNumberFormat(() -> new DecimalFormat("#.###", Localization.dfs));
 
         Number result = numberFormat.parse("2.346");
 
@@ -48,7 +49,7 @@ public class ThreadLocalNumberFormatTest {
 
     @Test
     public void parse_shouldNotBeAffectedByConcurrentFormatting() throws Exception {
-        NumberFormat numberFormat = new ThreadLocalNumberFormat(() -> new DecimalFormat("#.###"));
+        NumberFormat numberFormat = new ThreadLocalNumberFormat(() -> new DecimalFormat("#.###", Localization.dfs));
         AtomicReference<Throwable> failure = new AtomicReference<>();
         CountDownLatch start = new CountDownLatch(1);
 
