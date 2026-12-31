@@ -149,8 +149,9 @@ public final class GcodeLines {
         int maxCommandNumber = 0;
         for (LineSegment segment : segments) {
             LineSegment cartesian = VisualizerUtils.toCartesian(segment);
-            Position start = cartesian.getStart().getPositionIn(UnitUtils.Units.MM);
-            Position end = cartesian.getEnd().getPositionIn(UnitUtils.Units.MM);
+            // A program may never set an axis, a laser program for instance often leaves out Z
+            Position start = zeroIfNaN(cartesian.getStart().getPositionIn(UnitUtils.Units.MM));
+            Position end = zeroIfNaN(cartesian.getEnd().getPositionIn(UnitUtils.Units.MM));
             Color color = color(cartesian, program, palette);
             if (palette.shaded() && !cartesian.isFastTraverse()) {
                 color = shaded(color, brightness(start, end, toolAxis(segment.getEnd())));
@@ -158,15 +159,10 @@ public final class GcodeLines {
             int commandNumber = cartesian.getLineNumber();
             maxCommandNumber = Math.max(maxCommandNumber, commandNumber);
 
-            double x1 = zeroIfNaN(start.getX());
-            double y1 = zeroIfNaN(start.getY());
-            double z1 = zeroIfNaN(start.getZ());
-            double x2 = zeroIfNaN(end.getX());
-            double y2 = zeroIfNaN(end.getY());
-            double z2 = zeroIfNaN(end.getZ());
-            builder.add(x1, y1, z1, x2, y2, z2, color, commandNumber);
+            builder.add(start.getX(), start.getY(), start.getZ(), end.getX(), end.getY(), end.getZ(), color, commandNumber);
 
-            Bounds3 segmentBounds = Bounds3.ofPoint(x1, y1, z1).include(x2, y2, z2);
+            Bounds3 segmentBounds = Bounds3.ofPoint(start.getX(), start.getY(), start.getZ())
+                    .include(end.getX(), end.getY(), end.getZ());
             bounds = bounds == null ? segmentBounds : bounds.union(segmentBounds);
         }
         if (bounds == null) {
@@ -251,6 +247,11 @@ public final class GcodeLines {
     private static Color shaded(Color color, double brightness) {
         return new Color(color.getRed() * brightness, color.getGreen() * brightness, color.getBlue() * brightness,
                 color.getOpacity());
+    }
+
+    private static Position zeroIfNaN(Position position) {
+        return new Position(zeroIfNaN(position.getX()), zeroIfNaN(position.getY()), zeroIfNaN(position.getZ()),
+                position.getUnits());
     }
 
     private static double zeroIfNaN(double value) {
