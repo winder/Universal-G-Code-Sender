@@ -56,6 +56,14 @@
     -fx-background-radius: 6, 0 6 6 0;
 }
 
+/* After the selected styles, so that a press is also visible on a selected button */
+.visualizer-button:pressed,
+.toggle-button.visualizer-button:pressed,
+.design-tool-palette .toggle-button:pressed {
+    -fx-opacity: 1;
+    -fx-background-color: -ugs-border-color;
+}
+
 .design-tool-palette .separator {
     -fx-padding: 3 4 3 4;
     -fx-max-width: 36;

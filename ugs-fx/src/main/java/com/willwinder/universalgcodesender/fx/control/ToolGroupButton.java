@@ -67,6 +67,7 @@ public class ToolGroupButton extends ToggleButton {
         for (Action action : this.actions) {
             menu.getItems().add(new ActionMenuItem(action));
             tooltips.put(action, ActionTooltip.create(action));
+            ShortcutPressedFeedback.install(this, action);
             action.selectedProperty().addListener((_, _, selected) -> {
                 if (selected) {
                     show(action);

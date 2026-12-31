@@ -19,6 +19,7 @@
 package com.willwinder.universalgcodesender.fx.actions;
 
 import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.StringProperty;
 import javafx.event.Event;
 import javafx.event.EventHandler;
@@ -112,4 +113,14 @@ public interface Action extends EventHandler<Event> {
     StringProperty iconProperty();
 
     BooleanProperty selectedProperty();
+
+    /**
+     * Whether the shortcut for this action is currently held down, which can be observed to give
+     * visual feedback for it.
+     *
+     * @return the pressed property
+     */
+    ReadOnlyBooleanProperty pressedProperty();
+
+    void setPressed(boolean pressed);
 }

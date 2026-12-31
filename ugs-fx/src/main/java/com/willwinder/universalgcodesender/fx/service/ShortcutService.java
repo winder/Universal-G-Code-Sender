@@ -18,33 +18,29 @@
  */
 package com.willwinder.universalgcodesender.fx.service;
 
-import com.willwinder.universalgcodesender.fx.helper.ShortcutConverter;
-import com.willwinder.universalgcodesender.fx.model.ShortcutEvent;
+import com.willwinder.universalgcodesender.fx.actions.Action;
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableMap;
-import javafx.scene.Node;
 import javafx.scene.Scene;
-import javafx.scene.control.TextInputControl;
-import static javafx.scene.input.KeyEvent.KEY_PRESSED;
-import static javafx.scene.input.KeyEvent.KEY_RELEASED;
-import org.apache.commons.lang3.StringUtils;
+import javafx.util.Duration;
 
 import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.prefs.Preferences;
 
 /**
  * Stores action shortcut mappings to a preferences file.
  */
 public class ShortcutService {
+    /**
+     * How long a shortcut must be held before a continuous action is activated
+     */
+    private static final Duration LONG_PRESS_DELAY = Duration.millis(500);
+
     private static final Preferences preferences = Preferences.userNodeForPackage(ShortcutService.class);
 
     private static final ObservableMap<String, String> shortcuts =
             FXCollections.observableHashMap();
-
-    private static final Set<String> pressedKeys = ConcurrentHashMap.newKeySet();
 
     static {
         loadFromPreferences();
@@ -98,37 +94,16 @@ public class ShortcutService {
     }
 
     /**
-     * Single keys such as "R" or "Delete" are letters and editing keys while a text field has the
-     * focus, so they are left to the field. Shortcuts with a command modifier still apply.
+     * Listens for shortcuts in the scene and triggers the actions mapped to them.
+     *
+     * @param scene the scene to listen for key events in
      */
-    static boolean isSuppressedWhileTyping(String shortcut, Node focusOwner) {
-        return focusOwner instanceof TextInputControl && !ShortcutConverter.hasCommandModifier(shortcut);
+    public static void registerListener(Scene scene) {
+        new ShortcutKeyListener(ShortcutService::getActionByShortcut, new ContinuousActionExecutor(LONG_PRESS_DELAY), Platform::runLater)
+                .register(scene);
     }
 
-    public static void registerListener(Scene scene) {
-        scene.addEventFilter(KEY_PRESSED, e -> {
-            String shortcut = ShortcutConverter.toString(e);
-            if (StringUtils.isEmpty(shortcut) || pressedKeys.contains(shortcut)
-                    || isSuppressedWhileTyping(shortcut, scene.getFocusOwner())) {
-                return;
-            }
-
-            pressedKeys.add(shortcut);
-            ShortcutService.getActionId(shortcut)
-                    .flatMap(id -> ActionRegistry.getInstance().getAction(id))
-                    .ifPresent(a -> Platform.runLater(() -> a.handle(new ShortcutEvent(ShortcutEvent.SHORTCUT_PRESSED))));
-        });
-
-        // A suppressed press never enters pressedKeys, so its release is ignored here as well
-        scene.addEventFilter(KEY_RELEASED, e -> {
-            String shortcut = ShortcutConverter.toString(e);
-            if (StringUtils.isEmpty(shortcut) || !pressedKeys.contains(shortcut)) {
-                return;
-            }
-            pressedKeys.remove(shortcut);
-            ShortcutService.getActionId(shortcut)
-                    .flatMap(id -> ActionRegistry.getInstance().getAction(id))
-                    .ifPresent(a -> Platform.runLater(() -> a.handle(new ShortcutEvent(ShortcutEvent.SHORTCUT_RELEASED))));
-        });
+    private static Optional<Action> getActionByShortcut(String shortcut) {
+        return getActionId(shortcut).flatMap(id -> ActionRegistry.getInstance().getAction(id));
     }
 }

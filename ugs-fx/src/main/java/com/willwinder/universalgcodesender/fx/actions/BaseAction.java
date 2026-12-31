@@ -21,6 +21,8 @@ package com.willwinder.universalgcodesender.fx.actions;
 import com.willwinder.universalgcodesender.fx.helper.ShortcutConverter;
 import com.willwinder.universalgcodesender.fx.model.ShortcutEvent;
 import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.ReadOnlyBooleanProperty;
+import javafx.beans.property.ReadOnlyBooleanWrapper;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
@@ -36,6 +38,7 @@ public abstract class BaseAction implements Action {
     private static final int DEFAULT_MENU_ORDER = 100;
     private final BooleanProperty enabled = new SimpleBooleanProperty(true);
     private final BooleanProperty selected = new SimpleBooleanProperty(false);
+    private final ReadOnlyBooleanWrapper pressed = new ReadOnlyBooleanWrapper(false);
     private final StringProperty title = new SimpleStringProperty("");
     private final StringProperty label = new SimpleStringProperty("");
     private final StringProperty category = new SimpleStringProperty("");
@@ -113,6 +116,16 @@ public abstract class BaseAction implements Action {
     }
 
     @Override
+    public ReadOnlyBooleanProperty pressedProperty() {
+        return pressed.getReadOnlyProperty();
+    }
+
+    @Override
+    public void setPressed(boolean pressed) {
+        this.pressed.set(pressed);
+    }
+
+    @Override
     public StringProperty titleProperty() {
         return title;
     }
@@ -161,17 +174,15 @@ public abstract class BaseAction implements Action {
 
     @Override
     public void handle(Event event) {
-        if (event instanceof ActionEvent actionEvent) {
-            handleAction(actionEvent);
-        } else if (event instanceof MouseEvent mouseEvent) {
-            mouseEventHandler.handle(mouseEvent);
-        } else if (event instanceof ShortcutEvent shortcutEvent) {
-            if (shortcutEvent.getEventType() == ShortcutEvent.SHORTCUT_PRESSED) {
-                // Only listen for shortcut presses for now, possible to add continuous worker later
-                handleAction(new ActionEvent());
+        switch (event) {
+            case ActionEvent actionEvent -> handleAction(actionEvent);
+            case MouseEvent mouseEvent -> mouseEventHandler.handle(mouseEvent);
+            case ShortcutEvent shortcutEvent -> {
+                if (shortcutEvent.getEventType() == ShortcutEvent.SHORTCUT_PRESSED) {
+                    handleAction(new ActionEvent());
+                }
             }
-        } else {
-            LOGGER.info("Unknown event type for triggering action: " + event.getClass().getName());
+            default -> LOGGER.info("Unknown event type for triggering action: " + event.getClass().getName());
         }
     }
 
