@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.universalgcodesender.ugs</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Universal G-code Sender</name>
+  <summary>Control your CNC machine</summary>
+  <description>
+    <p>
+      Universal G-code Sender (UGS) is a graphical application for controlling CNC machines such as
+      mills, routers and laser cutters. It connects to the machine controller and streams G-code
+      programs to it.
+    </p>
+    <p>Features include:</p>
+    <ul>
+      <li>3D visualization of G-code programs and the tool position</li>
+      <li>Jogging, homing, probing and work coordinate handling</li>
+      <li>Feed, spindle and rapid overrides while a job is running</li>
+      <li>Customizable macros and keyboard shortcuts</li>
+      <li>A built-in designer for creating toolpaths from drawings</li>
+    </ul>
+    <p>Supports controllers running GRBL, grblHAL, FluidNC, TinyG and Smoothieware.</p>
+  </description>
+  <developer id="com.universalgcodesender">
+    <name>Universal G-code Sender contributors</name>
+  </developer>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Running a job with live progress and overrides</caption>
+      <image type="source" width="1600" height="900">https://raw.githubusercontent.com/winder/Universal-G-Code-Sender/master/pictures/ugs-fx_job.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Creating toolpaths in the built-in designer</caption>
+      <image type="source" width="1600" height="900">https://raw.githubusercontent.com/winder/Universal-G-Code-Sender/master/pictures/ugs-fx_designer.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Previewing the cut in the stock material</caption>
+      <image type="source" width="1600" height="900">https://raw.githubusercontent.com/winder/Universal-G-Code-Sender/master/pictures/ugs-fx_stock.png</image>
+    </screenshot>
+  </screenshots>
+  <icon type="stock">ugs</icon>
+  <categories>
+    <category>Science</category>
+    <category>Engineering</category>
+  </categories>
+  <launchable type="desktop-id">ugs-ugs.desktop</launchable>
+  <url type="homepage">https://universalgcodesender.com/</url>
+  <url type="bugtracker">https://github.com/winder/Universal-G-Code-Sender/issues</url>
+  <url type="vcs-browser">https://github.com/winder/Universal-G-Code-Sender</url>
+  <url type="translate">https://translate.universalgcodesender.com/</url>
+  <content_rating type="oars-1.1"/>
+</component>
