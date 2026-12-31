@@ -195,7 +195,18 @@ jobs:
           echo "Building version ${REVISION}${CHANGELIST}"
           ./mvnw clean install -DskipTests -Drevision=${REVISION} -Dchangelist=${CHANGELIST}
 
-      - name: Package Linux
+      - name: Import signing certificate
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_NOTARY_KEY_CONTENT: ${{ secrets.MACOS_NOTARY_KEY }}
+        run: ./.github/scripts/import-macosx-certificate.sh
+
+      - name: Package macOS
+        env:
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          MACOS_NOTARY_ISSUER: ${{ secrets.MACOS_NOTARY_ISSUER }}
         run: |
           export REVISION=${GITHUB_REF_NAME:1}
           export CHANGELIST=""
@@ -227,7 +238,18 @@ jobs:
           echo "Building version ${REVISION}${CHANGELIST}"
           ./mvnw clean install -DskipTests -Drevision=${REVISION} -Dchangelist=${CHANGELIST}
 
-      - name: Package Linux
+      - name: Import signing certificate
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_NOTARY_KEY_CONTENT: ${{ secrets.MACOS_NOTARY_KEY }}
+        run: ./.github/scripts/import-macosx-certificate.sh
+
+      - name: Package macOS
+        env:
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          MACOS_NOTARY_ISSUER: ${{ secrets.MACOS_NOTARY_ISSUER }}
         run: |
           export REVISION=${GITHUB_REF_NAME:1}
           export CHANGELIST=""

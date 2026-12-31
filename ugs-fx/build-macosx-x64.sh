@@ -12,6 +12,8 @@
 if [ -z ${PROJECT_VERSION} ]; then echo "Missing PROJECT_VERSION"; exit 1; fi
 if [ -z ${APP_VERSION} ]; then echo "Missing APP_VERSION"; exit 1; fi
 
+source ./macosx-signing.sh
+
 # Download JVM
 JVM=zulu25.38.201-ca-jdk25.0.5.1-macosx_x64
 set -e
@@ -117,6 +119,16 @@ tar -xf $MOLTENVK_TAR -C target/moltenvk \
 cp target/moltenvk/MoltenVK/MoltenVK/dynamic/dylib/macOS/libMoltenVK.dylib target/installer/input/libs/
 cp target/moltenvk/MoltenVK/LICENSE target/installer/input/libs/LICENSE-MoltenVK
 
+# ------ SIGNING ------------------------------------------------------------
+# Only done when MACOS_SIGN_IDENTITY is set, see macosx-signing.sh.
+
+sign_jar_natives target/installer/input/libs
+
+signing_options=()
+if signing_enabled; then
+  signing_options=(--mac-sign --mac-app-image-sign-identity "${MACOS_SIGN_IDENTITY}")
+fi
+
 # ------ PACKAGING ----------------------------------------------------------
 # In the end we will find the package inside the target/installer directory.
 
@@ -134,6 +146,9 @@ $JAVA_HOME/bin/jpackage \
   --copyright "Joacim Breiler" \
   --license-file ../COPYING \
   --about-url https://universalgcodesender.com/ \
-  --file-associations installer/gcode.properties
+  --file-associations installer/gcode.properties \
+  --mac-package-identifier com.willwinder.universalgcodesender.fx \
+  "${signing_options[@]}"
 
 mv "target/installer/Universal Gcode Sender-${APP_VERSION}.dmg" "target/installer/ugs-${APP_VERSION}-x64.dmg"
+sign_and_notarize_dmg "target/installer/ugs-${APP_VERSION}-x64.dmg"
