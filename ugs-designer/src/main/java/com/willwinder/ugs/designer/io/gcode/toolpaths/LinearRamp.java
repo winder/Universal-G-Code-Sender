@@ -106,7 +106,7 @@ public class LinearRamp {
             return rampAlongPath(continued.get(), rest, null, -toolPosition.getZ(), toDepth, feedRate);
         }
 
-        return rampAlongPath(loop, rest, loop.get(0), fromDepth, toDepth, feedRate);
+        return rampAlongPath(loop, rest, loop.getFirst(), fromDepth, toDepth, feedRate);
     }
 
     /**
@@ -127,7 +127,7 @@ public class LinearRamp {
             turned = turnedTo(loop, rampEnd(upToLoop), upToLoop.nextIndex(), toDepth);
         }
 
-        return rampAlongPath(turned, rest, turned.get(0), fromDepth, toDepth, feedRate);
+        return rampAlongPath(turned, rest, turned.getFirst(), fromDepth, toDepth, feedRate);
     }
 
     /**
@@ -161,7 +161,7 @@ public class LinearRamp {
         List<Point2D> descent = new ArrayList<>(span.get().points());
         Collections.reverse(descent);
 
-        PartialPosition entry = position(descent.get(0), toDepth);
+        PartialPosition entry = position(descent.getFirst(), toDepth);
         List<Segment> segments = descend(descent, span.get().length(), entry, fromDepth, toDepth, feedRate);
         return Optional.of(new RampedPath(Optional.of(entry), segments, coordinates));
     }
@@ -197,7 +197,7 @@ public class LinearRamp {
         }
 
         Point2D tool = toPoint(toolPosition);
-        if (isSamePoint(tool, toPoint(coordinates.get(0)))) {
+        if (isSamePoint(tool, toPoint(coordinates.getFirst()))) {
             return Optional.of(coordinates);
         }
 
@@ -231,14 +231,14 @@ public class LinearRamp {
         turned.addAll(coordinates.subList(1, next));
 
         // A path that is already turned to end at the point does not need it added again
-        if (!isSamePoint(turned.get(turned.size() - 1), start)) {
+        if (!isSamePoint(turned.getLast(), start)) {
             turned.add(start);
         }
         return turned;
     }
 
     private static Point2D rampEnd(Span span) {
-        return span.points().get(span.points().size() - 1);
+        return span.points().getLast();
     }
 
     /**
@@ -262,17 +262,17 @@ public class LinearRamp {
     /**
      * The distance the tool needs to travel to descend the given depth without exceeding the ramp angle.
      */
-    private static double rampLength(double depthIncrement) {
+    static double rampLength(double depthIncrement) {
         return depthIncrement / Math.tan(Math.toRadians(RAMP_ANGLE));
     }
 
     private static Span span(List<PartialPosition> coordinates, double length) {
         List<Point2D> points = new ArrayList<>();
-        points.add(toPoint(coordinates.get(0)));
+        points.add(toPoint(coordinates.getFirst()));
 
         double covered = 0;
         for (int i = 1; i < coordinates.size(); i++) {
-            Point2D from = points.get(points.size() - 1);
+            Point2D from = points.getLast();
             Point2D to = toPoint(coordinates.get(i));
             double distance = from.distance(to);
             if (distance < TOLERANCE) {
@@ -301,7 +301,7 @@ public class LinearRamp {
      */
     private static int indexOfLoopEnd(List<PartialPosition> coordinates) {
         for (int i = 1; i < coordinates.size(); i++) {
-            if (isSamePoint(coordinates.get(0), coordinates.get(i))) {
+            if (isSamePoint(coordinates.getFirst(), coordinates.get(i))) {
                 return i;
             }
         }

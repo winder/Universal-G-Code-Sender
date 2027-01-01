@@ -23,9 +23,9 @@ import com.willwinder.ugs.designer.entities.cuttable.Direction;
 import com.willwinder.ugs.designer.io.gcode.path.GcodePath;
 import com.willwinder.ugs.designer.model.Settings;
 import com.willwinder.universalgcodesender.model.PartialPosition;
-import com.willwinder.universalgcodesender.model.UnitUtils;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Geometry;
+import org.locationtech.jts.geom.LineSegment;
 import org.locationtech.jts.geom.LineString;
 import org.locationtech.jts.operation.distance.IndexedFacetDistance;
 
@@ -43,6 +43,8 @@ import java.util.List;
  * can open up. Wherever the shape is wider than that, the centre line cannot describe it any more,
  * and the part that is out of reach is cleared as a flat bottomed pocket at the target depth
  * instead.
+ * <p>
+ * The tool is never plunged straight down into the material, see {@link VCarveSequencer}.
  *
  * @author Joacim Breiler
  */
@@ -74,11 +76,19 @@ public class VCarveToolPath extends AbstractToolPath {
         double widthPerDepth = Math.tan(Math.toRadians(settings.getVBitAngle() / 2d));
         double maxCarveRadius = (getTargetDepth() - getStartDepth()) * widthPerDepth;
 
-        List<List<PartialPosition>> coordinateList = new ArrayList<>();
-        addCentreLines(coordinateList, shape, settings, widthPerDepth, maxCarveRadius);
-        addPocket(coordinateList, shape, settings, maxCarveRadius);
+        List<List<PartialPosition>> carves = new ArrayList<>();
+        addCentreLines(carves, shape, settings, widthPerDepth, maxCarveRadius);
 
-        addToGcodePath(gcodePath, coordinateList, source);
+        List<List<PartialPosition>> pockets = new ArrayList<>();
+        Geometry pocketArea = shape.buffer(-maxCarveRadius);
+        addPocket(pockets, pocketArea, settings, maxCarveRadius);
+
+        // The contours of the pockets have been simplified and may be off by as much as the precision
+        double precision = settings.getFlatnessPrecision();
+        double ringSpacing = calculatePocketCuttingDiameter(settings, maxCarveRadius) * clampedStepOver(settings);
+        VCarveSequencer sequencer = new VCarveSequencer(carves, pockets, pocketArea.buffer(precision), getStartDepth(),
+                precision * 1.5, ringSpacing + precision * 2);
+        addToGcodePath(gcodePath, sequencer.sequence(), source);
     }
 
     private void addCentreLines(List<List<PartialPosition>> coordinateList, Geometry shape, Settings settings, double widthPerDepth, double maxCarveRadius) {
@@ -87,17 +97,27 @@ public class VCarveToolPath extends AbstractToolPath {
 
         for (LineString centreLine : MedialAxis.compute(shape, resolution)) {
             List<PartialPosition> carve = new ArrayList<>();
+            Coordinate previous = null;
+            double previousRadius = 0;
             for (Coordinate coordinate : centreLine.getCoordinates()) {
                 double radius = outlineDistance.distance(ToolPathUtils.GEOMETRY_FACTORY.createPoint(coordinate));
+                if (previous != null && (radius > maxCarveRadius) != (previousRadius > maxCarveRadius)) {
+                    // Carve all the way up to the edge of the pocket, so that it can be entered from there
+                    double ratio = (maxCarveRadius - previousRadius) / (radius - previousRadius);
+                    Coordinate pocketEdge = new LineSegment(previous, coordinate).pointAlong(ratio);
+                    carve.add(ToolPathUtils.toPartialPosition(pocketEdge, getTargetDepth()));
+                }
+
                 if (radius > maxCarveRadius) {
                     // Out of reach of the bit, so the pocket takes over from here
                     addCarve(coordinateList, carve);
                     carve = new ArrayList<>();
-                    continue;
+                } else {
+                    double depth = getStartDepth() + (radius / widthPerDepth);
+                    carve.add(ToolPathUtils.toPartialPosition(coordinate, depth));
                 }
-
-                double depth = getStartDepth() + (radius / widthPerDepth);
-                carve.add(new PartialPosition(coordinate.getX(), coordinate.getY(), -depth, UnitUtils.Units.MM));
+                previous = coordinate;
+                previousRadius = radius;
             }
             addCarve(coordinateList, carve);
         }
@@ -108,22 +128,26 @@ public class VCarveToolPath extends AbstractToolPath {
      * outermost ring is the contour where the flank of the bit still just touches the outline of
      * the shape, and the rings inside it clear the flat bottom that is left within.
      */
-    private void addPocket(List<List<PartialPosition>> coordinateList, Geometry shape, Settings settings, double maxCarveRadius) {
-        Geometry core = shape.buffer(-maxCarveRadius);
+    private void addPocket(List<List<PartialPosition>> coordinateList, Geometry core, Settings settings, double maxCarveRadius) {
         if (core.isEmpty()) {
             return;
         }
 
-        // At the target depth the bit is only as wide as the cone it has opened up, unless it is
-        // buried past its full diameter. Stepping over by less than the contours are accurate to
-        // would only add passes that cannot clear anything, so that is as narrow as it gets.
-        double stepOver = clampedStepOver(settings);
-        double cuttingDiameter = Math.max(settings.getFlatnessPrecision() / stepOver,
-                Math.min(settings.getToolDiameter(), maxCarveRadius * 2));
-        List<Geometry> rings = ToolPathUtils.bufferAndCollectGeometries(core, 0, cuttingDiameter, stepOver, settings.getFlatnessPrecision());
+        double cuttingDiameter = calculatePocketCuttingDiameter(settings, maxCarveRadius);
+        List<Geometry> rings = ToolPathUtils.bufferAndCollectGeometries(core, 0, cuttingDiameter, clampedStepOver(settings), settings.getFlatnessPrecision());
         rings.sort(new GeometrySizeComparator());
 
         ToolPathUtils.addGeometriesToCoordinatesList(core, rings, coordinateList, getTargetDepth(), source.getDirection() == Direction.CLIMB);
+    }
+
+    /**
+     * At the target depth the bit is only as wide as the cone it has opened up, unless it is buried
+     * past its full diameter. Stepping over by less than the contours are accurate to would only add
+     * passes that cannot clear anything, so that is as narrow as it gets.
+     */
+    private static double calculatePocketCuttingDiameter(Settings settings, double maxCarveRadius) {
+        return Math.max(settings.getFlatnessPrecision() / clampedStepOver(settings),
+                Math.min(settings.getToolDiameter(), maxCarveRadius * 2));
     }
 
     /**
