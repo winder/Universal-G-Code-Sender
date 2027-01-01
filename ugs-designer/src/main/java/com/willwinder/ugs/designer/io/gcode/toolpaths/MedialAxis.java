@@ -43,7 +43,8 @@ import java.util.Set;
  * triangle wedged into a corner runs the axis out to the tip of that corner, and a triangle
  * bordering three neighbours joins them together at its middle. Because the triangles are built
  * from the points of the outline, the outline is first resampled at {@code resolution} so that
- * even a plain rectangle has enough points to describe a middle at all.
+ * even a plain rectangle has enough points to describe a middle at all. The traced lines only run
+ * close to the middle, and are finally moved to the exact middle by the {@link MedialAxisRefiner}.
  *
  * @author Joacim Breiler
  */
@@ -62,9 +63,10 @@ public final class MedialAxis {
      *
      * @param polygon    the polygonal geometry to find the centre lines of
      * @param resolution how finely the outline should be resampled, in the units of the geometry
+     * @param precision  how far the centre lines may stray from the exact middle of the shape
      * @return the centre lines, as long as they could be traced through the shape
      */
-    public static List<LineString> compute(Geometry polygon, double resolution) {
+    public static List<LineString> compute(Geometry polygon, double resolution, double precision) {
         if (polygon.isEmpty() || polygon.getArea() <= 0) {
             return List.of();
         }
@@ -74,12 +76,14 @@ public final class MedialAxis {
         Set<LineSegment> outlineSegments = collectOutlineSegments(resampled);
 
         Geometry triangles = ConstrainedDelaunayTriangulator.triangulate(resampled);
+        Map<Coordinate, Coordinate[]> junctions = new HashMap<>();
         List<LineString> chords = new ArrayList<>();
         for (int i = 0; i < triangles.getNumGeometries(); i++) {
-            addChords(chords, triangles.getGeometryN(i), outlineSegments);
+            addChords(chords, triangles.getGeometryN(i), outlineSegments, junctions);
         }
 
-        return prune(merge(chords), spacing * 2);
+        List<LineString> lines = prune(merge(chords), spacing * 2);
+        return new MedialAxisRefiner(polygon, precision, spacing).refine(lines, junctions);
     }
 
     private static double fitSpacingToOutline(Geometry polygon, double resolution) {
@@ -100,7 +104,7 @@ public final class MedialAxis {
         return segments;
     }
 
-    private static void addChords(List<LineString> chords, Geometry triangle, Set<LineSegment> outlineSegments) {
+    private static void addChords(List<LineString> chords, Geometry triangle, Set<LineSegment> outlineSegments, Map<Coordinate, Coordinate[]> junctions) {
         Coordinate[] corners = triangle.getCoordinates();
         List<Integer> chordEdges = new ArrayList<>(3);
         for (int edge = 0; edge < 3; edge++) {
@@ -112,12 +116,13 @@ public final class MedialAxis {
         switch (chordEdges.size()) {
             case 1 -> {
                 // Wedged into a corner: run the axis from the corner out to the one open side
-                int edge = chordEdges.get(0);
+                int edge = chordEdges.getFirst();
                 chords.add(lineBetween(corners[(edge + 2) % 3], midpoint(corners, edge)));
             }
             case 2 -> chords.add(lineBetween(midpoint(corners, chordEdges.get(0)), midpoint(corners, chordEdges.get(1))));
             case 3 -> {
                 Coordinate centre = centre(corners);
+                junctions.put(centre, corners);
                 chordEdges.forEach(edge -> chords.add(lineBetween(midpoint(corners, edge), centre)));
             }
             default -> {
