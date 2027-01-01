@@ -61,6 +61,24 @@ public class VCarveToolPathTest {
     }
 
     @Test
+    public void appendGcodePath_shouldCarveStraightIntoTheCornersOfARectangle() {
+        // Given
+        Settings settings = createSettings(60);
+        settings.setFlatnessPrecision(0.01);
+
+        // When
+        List<Segment> cuttingSegments = cuttingSegments(settings, createRectangle(32, 20), 2);
+
+        // Then
+        List<Segment> inTheCorner = cuttingSegments.stream()
+                .filter(segment -> isWithin(segment, 0, 1.1))
+                .toList();
+        assertTrue("Expected the corner to be carved", inTheCorner.size() > 2);
+        inTheCorner.forEach(segment -> assertEquals("Expected a straight diagonal, got " + segment.getPoint(),
+                segment.getPoint().getX(), segment.getPoint().getY(), 0.001));
+    }
+
+    @Test
     public void appendGcodePath_shouldSetTheDepthFromHowWideTheShapeIs() {
         Settings settings = createSettings(90);
 

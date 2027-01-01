@@ -95,7 +95,7 @@ public class VCarveToolPath extends AbstractToolPath {
         IndexedFacetDistance outlineDistance = new IndexedFacetDistance(shape.getBoundary());
         double resolution = calculateResolution(settings, widthPerDepth);
 
-        for (LineString centreLine : MedialAxis.compute(shape, resolution)) {
+        for (LineString centreLine : MedialAxis.compute(shape, resolution, settings.getFlatnessPrecision())) {
             List<PartialPosition> carve = new ArrayList<>();
             Coordinate previous = null;
             double previousRadius = 0;
