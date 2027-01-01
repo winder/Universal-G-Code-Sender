@@ -28,6 +28,7 @@ import com.willwinder.universalgcodesender.services.LookupService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.inject.Inject;
+import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
@@ -35,12 +36,14 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
+import org.apache.commons.io.FilenameUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.glassfish.jersey.media.multipart.FormDataContentDisposition;
 import org.glassfish.jersey.media.multipart.FormDataParam;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.Optional;
 
@@ -59,16 +62,21 @@ public class FilesResource {
     @Operation(summary = "Upload a file and open it")
     public void open(
             @FormDataParam("file") FormDataContentDisposition disposition, @FormDataParam("file") File file) throws Exception {
-        String originalFileName = disposition.getFileName();
-        File renamedFile = new File(file.getParentFile(), originalFileName);
-        if (!file.renameTo(renamedFile)) {
-            Files.copy(file.toPath(), renamedFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
-            file.delete();
-        }
+        File uploadedFile = moveToUniqueDirectory(file, disposition.getFileName());
 
         FileLoader fileLoader = LookupService.lookupOptional(FileLoader.class)
                 .orElseGet(() -> new BackendFileLoader(backendAPI));
-        fileLoader.openFile(renamedFile);
+        fileLoader.openFile(uploadedFile);
+    }
+
+    private static File moveToUniqueDirectory(File file, String clientFileName) throws IOException {
+        String fileName = StringUtils.trimToEmpty(FilenameUtils.getName(clientFileName));
+        java.nio.file.Path directory = Files.createTempDirectory("ugs-upload-");
+        java.nio.file.Path target = directory.resolve(fileName).normalize();
+        if (!directory.equals(target.getParent())) {
+            throw new BadRequestException("Invalid file name");
+        }
+        return Files.move(file.toPath(), target).toFile();
     }
 
     @POST
