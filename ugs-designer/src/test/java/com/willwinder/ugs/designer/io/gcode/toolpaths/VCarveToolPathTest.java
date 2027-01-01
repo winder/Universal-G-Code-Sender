@@ -22,6 +22,7 @@ import com.willwinder.ugs.designer.entities.Entity;
 import com.willwinder.ugs.designer.entities.cuttable.Cuttable;
 import com.willwinder.ugs.designer.entities.cuttable.Path;
 import com.willwinder.ugs.designer.entities.cuttable.Rectangle;
+import com.willwinder.ugs.designer.entities.cuttable.Text;
 import com.willwinder.ugs.designer.io.gcode.path.Segment;
 import com.willwinder.ugs.designer.io.gcode.path.SegmentType;
 import com.willwinder.ugs.designer.io.ugsd.UgsDesignReader;
@@ -29,6 +30,7 @@ import com.willwinder.ugs.designer.model.Design;
 import com.willwinder.ugs.designer.model.Settings;
 import com.willwinder.ugs.designer.model.Size;
 import com.willwinder.universalgcodesender.model.Axis;
+import com.willwinder.universalgcodesender.model.PartialPosition;
 import org.junit.Test;
 
 import java.awt.geom.Area;
@@ -149,9 +151,19 @@ public class VCarveToolPathTest {
         cuttingSegments.forEach(segment -> {
             double radius = Math.hypot(segment.getPoint().getAxis(Axis.X) - 10, segment.getPoint().getAxis(Axis.Y) - 10);
             assertEquals("Expected the carve to follow the middle of the ring", 8, radius, 0.6);
-            assertEquals("Expected an even depth all the way around the ring",
-                    -2, segment.getPoint().getAxis(Axis.Z), 0.3);
         });
+
+        List<Segment> afterTheRamp = cuttingSegments.stream()
+                .dropWhile(segment -> segment.getPoint().getAxis(Axis.Z) > -1.7)
+                .toList();
+        double carvedLength = 0;
+        for (int i = 1; i < afterTheRamp.size(); i++) {
+            PartialPosition from = afterTheRamp.get(i - 1).getPoint();
+            PartialPosition to = afterTheRamp.get(i).getPoint();
+            carvedLength += Math.hypot(to.getX() - from.getX(), to.getY() - from.getY());
+            assertEquals("Expected an even depth all the way around the ring", -2, to.getZ(), 0.3);
+        }
+        assertTrue("The whole ring should be carved after the ramp", carvedLength > 2 * Math.PI * 8 * 0.95);
     }
 
     @Test
@@ -257,6 +269,125 @@ public class VCarveToolPathTest {
         assertFalse("The tool has to be lifted over the material", moves.isEmpty());
         assertEquals("The first move should go to the safe height", 4,
                 moves.getFirst().getPoint().getAxis(Axis.Z), 0.001);
+    }
+
+    @Test
+    public void appendGcodePath_shouldOnlyPlungeToTheSurface() {
+        Area ring = new Area(new Ellipse2D.Double(0, 0, 20, 20));
+        ring.subtract(new Area(new Ellipse2D.Double(4, 4, 12, 12)));
+        Area cross = new Area(new Rectangle2D.Double(0, 8, 20, 4));
+        cross.add(new Area(new Rectangle2D.Double(8, 0, 4, 20)));
+
+        assertOnlyPlungesTo(0, createToolPath(new Path(ring), 0, 10));
+        assertOnlyPlungesTo(0, createToolPath(new Path(cross), 0, 10));
+        assertOnlyPlungesTo(0, createToolPath(new Path(cross), 0, 2.2));
+        assertOnlyPlungesTo(0, createToolPath(createRectangle(20, 20), 0, 3));
+        assertOnlyPlungesTo(0, createToolPath(new Path(new Ellipse2D.Double(0, 0, 20, 20)), 0, 3));
+        assertOnlyPlungesTo(1, createToolPath(new Path(cross), 1, 10));
+    }
+
+    @Test
+    public void appendGcodePath_shouldOnlyPlungeToTheSurfaceWhenCarvingText() {
+        Text text = new Text();
+        text.setText("Banana");
+        text.setSize(new Size(40, 9));
+        Settings settings = createSettings(30);
+        settings.setToolDiameter(25.4);
+        settings.setToolStepOver(0.4);
+        settings.setDepthPerPass(3.2);
+
+        for (double targetDepth : new double[]{0.5, 1, 1.5, 2, 4}) {
+            VCarveToolPath toolPath = new VCarveToolPath(settings, text);
+            toolPath.setTargetDepth(targetDepth);
+            assertOnlyPlungesTo(0, toolPath);
+        }
+    }
+
+    @Test
+    public void appendGcodePath_shouldRampGentlyIntoShapesWithoutAShallowEnd() {
+        Area ring = new Area(new Ellipse2D.Double(0, 0, 20, 20));
+        ring.subtract(new Area(new Ellipse2D.Double(4, 4, 12, 12)));
+
+        List<Segment> cuttingSegments = cuttingSegments(createToolPath(new Path(ring), 0, 10));
+
+        for (int i = 1; i < cuttingSegments.size(); i++) {
+            PartialPosition from = cuttingSegments.get(i - 1).getPoint();
+            PartialPosition to = cuttingSegments.get(i).getPoint();
+            double distance = Math.hypot(to.getX() - from.getX(), to.getY() - from.getY());
+            double descent = from.getZ() - to.getZ();
+            assertTrue("The tool descended " + descent + "mm over " + distance + "mm",
+                    descent <= distance * Math.tan(Math.toRadians(20)) + 0.001);
+        }
+    }
+
+    @Test
+    public void appendGcodePath_shouldRampAlongTheLongestRunWhenNoCentreLineReachesTheSurface() {
+        // The ends of the strokes are cut off too bluntly for the centre lines to reach the corners
+        Text text = new Text();
+        text.setText("a");
+        text.setSize(new Size(6, 8));
+        Settings settings = createSettings(30);
+        settings.setDepthPerPass(3.2);
+        settings.setToolDiameter(25.4);
+        settings.setToolStepOver(0.4);
+        VCarveToolPath toolPath = new VCarveToolPath(settings, text);
+        toolPath.setTargetDepth(2);
+
+        List<Segment> cuttingSegments = cuttingSegments(toolPath);
+
+        assertOnlyPlungesTo(0, toolPath);
+        assertTrue("The tool should not go back and forth over the same spot",
+                longestZigzag(cuttingSegments) < 4);
+    }
+
+    @Test
+    public void appendGcodePath_shouldEnterNarrowPocketsFromTheCentreLine() {
+        // The strokes are fully carved at 2mm, only the crossing between them is slightly wider
+        Area cross = new Area(new Rectangle2D.Double(0, 8, 20, 4));
+        cross.add(new Area(new Rectangle2D.Double(8, 0, 4, 20)));
+
+        List<Segment> segments = createToolPath(new Path(cross), 0, 2.2).toGcodePath().getSegments();
+
+        long plungesInTheCrossing = segments.stream()
+                .filter(segment -> segment.getType() == SegmentType.POINT)
+                .filter(segment -> isWithin(segment, 8, 12))
+                .count();
+        assertEquals(0, plungesInTheCrossing);
+        assertTrue("The crossing should be cleared at the target depth", segments.stream()
+                .filter(segment -> segment.getType() == SegmentType.LINE)
+                .anyMatch(segment -> isWithin(segment, 8, 12) && segment.getPoint().getZ() < -2.199));
+    }
+
+    private static int longestZigzag(List<Segment> segments) {
+        int longest = 0;
+        int current = 0;
+        for (int i = 2; i < segments.size(); i++) {
+            PartialPosition a = segments.get(i - 2).getPoint();
+            PartialPosition b = segments.get(i - 1).getPoint();
+            PartialPosition c = segments.get(i).getPoint();
+            double dot = (b.getX() - a.getX()) * (c.getX() - b.getX()) + (b.getY() - a.getY()) * (c.getY() - b.getY());
+            double lengths = Math.hypot(b.getX() - a.getX(), b.getY() - a.getY()) * Math.hypot(c.getX() - b.getX(), c.getY() - b.getY());
+            current = lengths > 0 && dot / lengths < -0.98 ? current + 1 : 0;
+            longest = Math.max(longest, current);
+        }
+        return longest;
+    }
+
+    private static void assertOnlyPlungesTo(double depth, VCarveToolPath toolPath) {
+        List<Segment> plunges = toolPath.toGcodePath().getSegments().stream()
+                .filter(segment -> segment.getType() == SegmentType.POINT)
+                .toList();
+
+        assertFalse("Expected something to be carved", plunges.isEmpty());
+        plunges.forEach(segment -> assertEquals("Plunged into the material at " + segment.getPoint(),
+                -depth, segment.getPoint().getZ(), 0.011));
+    }
+
+    private static VCarveToolPath createToolPath(Cuttable shape, double startDepth, double targetDepth) {
+        VCarveToolPath toolPath = new VCarveToolPath(createSettings(90), shape);
+        toolPath.setStartDepth(startDepth);
+        toolPath.setTargetDepth(targetDepth);
+        return toolPath;
     }
 
     private static Rectangle createRectangle(double width, double height) {

@@ -137,7 +137,8 @@ public abstract class AbstractToolPath implements PathGenerator {
 
     /**
      * Adds the segments moving the tool down to the depth of one run of the tool path and cutting it,
-     * either by plunging straight down at the start of the run or by ramping down into it.
+     * either by plunging straight down at the start of the run or by ramping down into it. A run that
+     * starts exactly where the previous one ended is continued on without lifting the tool.
      */
     private void addRunToGcodePath(GcodePath gcodePath, List<PartialPosition> coordinates, Cuttable source, boolean isFirst) {
         Optional<RampedPath> rampedPath = toRampedPath(coordinates, source);
@@ -148,7 +149,7 @@ public abstract class AbstractToolPath implements PathGenerator {
             ramp.entry().ifPresent(entry -> addSafeHeightSegmentTo(gcodePath, entry, isFirst));
             ramp.segments().forEach(gcodePath::addSegment);
             cutPath = ramp.cutPath();
-        } else {
+        } else if (lastPosition == null || !isSamePosition(lastPosition, coordinates.getFirst())) {
             addSafeHeightSegmentTo(gcodePath, coordinates.getFirst(), isFirst);
             gcodePath.addSegment(SegmentType.POINT, coordinates.getFirst());
         }
